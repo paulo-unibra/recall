@@ -31,3 +31,6 @@ A API local usa sessões opacas de oito horas armazenadas como hash, senha com s
 A mudança de schema exige atribuir as linhas antigas a uma organização. Para um banco novo, siga os comandos acima. Se já existirem linhas fictícias, faça backup e migre manualmente; não aceite perda de dados automaticamente.
 ## Hospedagem
 GitHub Pages publica `docs/index.html` a partir da pasta `/docs`. A demonstração não acessa a API e não coleta dados reais. O HTML em `demo/` destina-se a uma prévia equivalente em hospedagem estática.
+
+## Prévia remota e CI
+A configuração de deploy privado do back-end está em `render.yaml`; consulte [o guia](docs/deploy.md). A migração inicial destina-se a bancos vazios; ambientes antigos precisam de baseline revisado. A demonstração pública do GitHub Pages permanece isolada.

@@ -1,0 +1,51 @@
+name: Recall CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recall
+          POSTGRES_PASSWORD: recall_ci_only
+          POSTGRES_DB: recall
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recall -d recall"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://recall:recall_ci_only@127.0.0.1:5432/recall?schema=public
+      PORT: 3333
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run build
+      - run: npm test
+      - run: npm run db:migrate -w @recall/api
+      - name: Test real HTTP requests against disposable PostgreSQL
+        shell: bash
+        run: |
+          export HOST=0.0.0.0
+          export PREVIEW_ACCESS_KEY=ci-test-only-not-a-real-secret-1234567890
+          node apps/api/dist/main.js > /tmp/recall-api.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/recall-api.log' EXIT
+          for i in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:3333/api/health; then break; fi
+            sleep 1
+          done
+          node scripts/smoke.mjs

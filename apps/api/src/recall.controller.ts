@@ -8,7 +8,7 @@ export class RecallController {
   constructor(@Inject(Database) private readonly db: Database, @Inject(MockProvider) private readonly provider: MockProvider, @Inject(AuthService) private readonly auth: AuthService) {}
 
   @Get('health')
-  health() { return { status: 'ok', mode: 'demo' }; }
+  async health() { await this.db.$queryRaw`SELECT 1`; return { status: 'ok', mode: 'demo' }; }
 
   @Get('area-codes')
   areaCodes() { return this.provider.availableAreaCodes(); }

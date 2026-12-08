@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+const base = process.env.SMOKE_API_URL || 'http://127.0.0.1:3333/api';
+const key = process.env.PREVIEW_ACCESS_KEY;
+async function request(path, method = 'GET', body, token, omitKey = false) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (key && !omitKey) headers['X-Preview-Key'] = key;
+  const res = await fetch(base + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  return { status: res.status, data: await res.json() };
+}
+assert.equal((await request('/health')).status, 200);
+if (key) assert.equal((await request('/lines', 'GET', undefined, undefined, true)).status, 403);
+const password = 'demo-only-password-123';
+const accounts = ['a','b'].map(name => ({ email: name+'-'+randomUUID()+'@example.test', organizationName: 'Demo '+name, password }));
+const tokens = [];
+for (const account of accounts) {
+  const registered = await request('/auth/register', 'POST', account);
+  assert.equal(registered.status, 201);
+  tokens.push(registered.data.token);
+}
+const [a,b] = tokens;
+assert.equal((await request('/lines')).status, 401);
+const login = await request('/auth/login', 'POST', accounts[0]);
+assert.equal(login.status, 200);
+assert.equal((await request('/auth/me', 'GET', undefined, login.data.token)).status, 200);
+const created = await request('/lines', 'POST', { areaCode: '81' }, a);
+assert.equal(created.status, 201);
+const id = created.data.id;
+assert.equal((await request('/lines', 'GET', undefined, b)).data.length, 0);
+assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, b)).status, 404);
+assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, b)).status, 404);
+assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, a)).status, 201);
+assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, a)).data.length, 1);
+assert.equal((await request('/auth/logout', 'POST', undefined, a)).status, 200);
+assert.equal((await request('/auth/me', 'GET', undefined, a)).status, 401);
+console.log('Smoke: health, authentication, isolation, SMS simulation and logout passed');
