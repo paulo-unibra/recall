@@ -1,9 +1,13 @@
 import { BadRequestException, ConflictException, Controller, ForbiddenException, Get, Headers, Inject, NotFoundException, Param, Post, Body, ServiceUnavailableException } from '@nestjs/common';
 import { diagnoseSandbox, createPayment, findPayment, readPayment, sandboxConfig, Method, SandboxPayment } from './asaas';
 import { saveSandboxPayment } from './asaas-reconciliation';
+import { ensureRenewal, entitlementFor, evaluate, FIRST_INVOICE_DUE_DAYS, paidPeriodEnd } from './entitlement';
 import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { AuthService } from '../auth/auth.service';
+import { audit } from '../audit/audit';
+
+const dayMs = 86_400_000;
 
 @Controller('billing')
 export class BillingController {
@@ -18,54 +22,110 @@ export class BillingController {
     await this.auth.authenticate(header);
     return this.db.plan.findMany({ where: { active: true }, orderBy: { monthlyCents: 'asc' } });
   }
+  @Get('chip-access')
+  async chipAccess(@Headers('authorization') header?: string) {
+    const { organizationId } = await this.auth.authenticate(header);
+    const [entitlement, used] = await Promise.all([
+      entitlementFor(this.db, organizationId),
+      this.db.phoneLine.count({ where: { organizationId } }),
+    ]);
+    return { ...entitlement, usedChips: used };
+  }
   @Get('overview')
   async overview(@Headers('authorization') header?: string) {
     const { organizationId } = await this.auth.authenticate(header);
-    const [subscription, invoices, pending, paid] = await this.db.$transaction([
+    await this.renew(organizationId);
+    const [subscription, invoices, pending, paid, usedChips] = await this.db.$transaction([
       this.db.subscription.findUnique({ where: { organizationId }, include: { plan: true } }),
       this.db.invoice.findMany({ where: { organizationId }, orderBy: { createdAt: 'desc' }, take: 100 }),
       this.db.invoice.aggregate({ where: { organizationId, status: 'PENDING' }, _sum: { amountCents: true } }),
-      this.db.invoice.aggregate({ where: { organizationId, status: 'PAID_DEMO' }, _sum: { amountCents: true } })
+      this.db.invoice.aggregate({ where: { organizationId, status: 'PAID_DEMO' }, _sum: { amountCents: true } }),
+      this.db.phoneLine.count({ where: { organizationId } }),
     ]);
-    return { mode: 'demo', subscription, invoices, asaasEnabled: !!sandboxConfig(), pendingCents: pending._sum.amountCents ?? 0, paidDemoCents: paid._sum.amountCents ?? 0 };
+    const access = { ...await evaluate(this.db, subscription), usedChips };
+    return { mode: 'demo', subscription, access, invoices, asaasEnabled: !!sandboxConfig(), pendingCents: pending._sum.amountCents ?? 0, paidDemoCents: paid._sum.amountCents ?? 0 };
   }
   @Post('subscribe')
   async subscribe(@Headers('authorization') header: string | undefined, @Body() body: { planId?: unknown } | undefined) {
-    const { organizationId } = await this.auth.authenticate(header);
+    const { organizationId, userId } = await this.auth.authenticate(header);
     const planId = body?.planId;
     if (typeof planId !== 'string' || planId.length > 50) throw new BadRequestException('Plano inválido.');
     return this.serial(async tx => {
       const plan = await tx.plan.findFirst({ where: { id: planId, active: true } });
       if (!plan || plan.monthlyCents === null) throw new NotFoundException('Plano indisponível.');
       const previous = await tx.subscription.findUnique({ where: { organizationId } });
-      if (previous?.status === 'ACTIVE') throw new ConflictException('Já existe uma assinatura ativa.');
+      if (previous?.status === 'ACTIVE') throw new ConflictException('Já existe uma assinatura ativa. Use a troca de plano.');
+      await this.requireFits(tx, organizationId, plan.maxChips);
       const now = new Date();
       const subscription = await tx.subscription.upsert({ where: { organizationId }, create: { organizationId, planId }, update: { planId, status: 'ACTIVE', startedAt: now, canceledAt: null } });
-      const invoice = await tx.invoice.create({ data: { organizationId, subscriptionId: subscription.id, planName: plan.name, amountCents: plan.monthlyCents, dueAt: new Date(now.getTime()+7*86400000) } });
+      const invoice = await tx.invoice.create({ data: { organizationId, subscriptionId: subscription.id, planName: plan.name, amountCents: plan.monthlyCents, dueAt: new Date(now.getTime() + FIRST_INVOICE_DUE_DAYS * dayMs) } });
+      await audit(tx, { action: 'subscription.created', actorUserId: userId, organizationId, detail: { planId, invoiceId: invoice.id } });
       return { mode: 'demo', subscription, invoice };
+    });
+  }
+  /** Changes the plan of an active subscription. The new price applies from the next invoice. */
+  @Post('change-plan')
+  async changePlan(@Headers('authorization') header: string | undefined, @Body() body: { planId?: unknown } | undefined) {
+    const { organizationId, userId } = await this.auth.authenticate(header);
+    const planId = body?.planId;
+    if (typeof planId !== 'string' || planId.length > 50) throw new BadRequestException('Plano inválido.');
+    return this.serial(async tx => {
+      const subscription = await tx.subscription.findUnique({ where: { organizationId } });
+      if (subscription?.status !== 'ACTIVE') throw new ConflictException('Não há assinatura ativa.');
+      if (subscription.planId === planId) throw new ConflictException('Este já é o plano atual.');
+      const plan = await tx.plan.findFirst({ where: { id: planId, active: true } });
+      if (!plan || plan.monthlyCents === null) throw new NotFoundException('Plano indisponível.');
+      await this.requireFits(tx, organizationId, plan.maxChips);
+      const updated = await tx.subscription.update({ where: { id: subscription.id }, data: { planId }, include: { plan: true } });
+      // Unpaid invoices not yet sent to Asaas follow the new plan's price.
+      await tx.invoice.updateMany({
+        where: { subscriptionId: subscription.id, status: 'PENDING', asaasAttempted: false },
+        data: { planName: plan.name, amountCents: plan.monthlyCents },
+      });
+      await audit(tx, { action: 'subscription.plan_changed', actorUserId: userId, organizationId, detail: { from: subscription.planId, to: planId } });
+      return { mode: 'demo', subscription: updated };
     });
   }
   @Post('cancel')
   async cancel(@Headers('authorization') header?: string) {
-    const { organizationId } = await this.auth.authenticate(header);
+    const { organizationId, userId } = await this.auth.authenticate(header);
     return this.serial(async tx => {
-      if(await tx.invoice.count({where:{organizationId,status:'PENDING',asaasAttempted:true}})) throw new ConflictException('Concilie ou cancele a cobrança no Sandbox primeiro.');
-      const updated = await tx.subscription.updateMany({ where: { organizationId, status: 'ACTIVE' }, data: { status: 'CANCELED', canceledAt: new Date() } });
-      if (!updated.count) throw new ConflictException('Não há assinatura ativa.');
-      await tx.invoice.updateMany({ where: { organizationId, status: 'PENDING' }, data: { status: 'CANCELED' } });
-      return { ok: true, mode: 'demo' };
+      const subscription = await tx.subscription.findUnique({ where: { organizationId }, include: { plan: true } });
+      if (!subscription) throw new ConflictException('Não há assinatura ativa.');
+      const now = new Date();
+      if (subscription.status === 'CANCELED') {
+        return { ok: true, mode: 'demo', access: await evaluate(tx, subscription, now) };
+      }
+
+      const pending = { subscriptionId: subscription.id, status: 'PENDING' as const };
+      if (await tx.invoice.count({ where: { ...pending, asaasAttempted: true } })) {
+        throw new ConflictException('Concilie ou cancele a cobrança no Sandbox primeiro.');
+      }
+      const canceled = await tx.subscription.update({
+        where: { id: subscription.id },
+        data: { status: 'CANCELED', canceledAt: now },
+        include: { plan: true },
+      });
+      await tx.invoice.updateMany({ where: pending, data: { status: 'CANCELED' } });
+      const access = await evaluate(tx, canceled, now);
+      await audit(tx, { action: 'subscription.canceled', actorUserId: userId, organizationId, detail: { accessUntil: access.accessUntil?.toISOString() ?? null } });
+      return { ok: true, mode: 'demo', access };
     });
   }
   @Post('invoices/:id/demo-pay')
   async demoPay(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
-    const { organizationId } = await this.auth.authenticate(header);
+    const { organizationId, userId } = await this.auth.authenticate(header);
     return this.serial(async tx => {
       const invoice = await tx.invoice.findFirst({ where: { id, organizationId } });
       if (!invoice) throw new NotFoundException('Cobrança não encontrada.');
       if (invoice.asaasAttempted) throw new ConflictException('Use a consulta do Asaas para esta cobrança.');
       if (invoice.status === 'PAID_DEMO') return invoice;
       if (invoice.status !== 'PENDING') throw new ConflictException('Cobrança não está pendente.');
-      return tx.invoice.update({ where: { id }, data: { status: 'PAID_DEMO', paidAt: new Date() } });
+      const paidAt = new Date();
+      const periodEnd = await paidPeriodEnd(tx, invoice, paidAt);
+      const paid = await tx.invoice.update({ where: { id }, data: { status: 'PAID_DEMO', paidAt, periodEnd } });
+      await audit(tx, { action: 'invoice.paid_demo', actorUserId: userId, organizationId, detail: { invoiceId: id, periodEnd: periodEnd.toISOString() } });
+      return paid;
     });
   }
   @Post('invoices/:id/asaas')
@@ -121,6 +181,20 @@ export class BillingController {
       this.db.invoice.aggregate({ where: { status: 'CANCELED' }, _sum: { amountCents: true }, _count: { _all: true } })
     ]);
     return { mode: 'demo', activeSubscriptions, totals: [{status:'PENDING',...pending},{status:'PAID_DEMO',...paid},{status:'CANCELED',...canceled}] };
+  }
+  /** Issues the next invoice when the paid period is about to end. */
+  private async renew(organizationId: string) {
+    await this.serial(async tx => {
+      const subscription = await tx.subscription.findUnique({ where: { organizationId }, include: { plan: true } });
+      if (!subscription) return;
+      const invoice = await ensureRenewal(tx, subscription);
+      if (invoice) await audit(tx, { action: 'invoice.renewal_issued', organizationId, detail: { invoiceId: invoice.id } });
+    }).catch(error => { if (!(error instanceof ConflictException)) throw error; });
+  }
+  private async requireFits(tx: Prisma.TransactionClient, organizationId: string, maxChips: number | null) {
+    if (maxChips === null) return;
+    const used = await tx.phoneLine.count({ where: { organizationId } });
+    if (used > maxChips) throw new ConflictException(`Este plano permite ${maxChips} chip(s); a conta tem ${used}. Remova chips antes de trocar.`);
   }
   private async serial<T>(fn: (tx: Prisma.TransactionClient)=>Promise<T>): Promise<T> {
     try { return await this.db.$transaction(fn, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }); }

@@ -3,6 +3,7 @@ import { Prisma, PlatformRole } from '@prisma/client';
 import { Database } from '../database';
 import { serverConfig } from '../server-config';
 import { hashPassword, verifyPassword, newToken, tokenHash } from './crypto';
+import { audit } from '../audit/audit';
 
 export type Account = { userId: string; organizationId: string; email: string; organizationName: string; platformRole: PlatformRole };
 export type Credentials = { email?: unknown; password?: unknown; organizationName?: unknown };
@@ -28,6 +29,7 @@ export class AuthService {
     const passwordHash = await hashPassword(password);
     try {
       const user = await this.db.user.create({ data: { email, passwordHash, organization: { create: { name } } } });
+      await audit(this.db, { action: 'account.registered', actorUserId: user.id, organizationId: user.organizationId });
       return this.session(user.id);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -40,10 +42,43 @@ export class AuthService {
     const user = await this.db.user.findUnique({ where: { email } });
     const dummy = '0'.repeat(32) + ':' + '0'.repeat(128);
     const valid = await verifyPassword(password, user?.passwordHash || dummy);
-    if (!user || !valid) throw new UnauthorizedException('Credenciais inválidas.');
+    if (!user || !valid) {
+      if (user) await audit(this.db, { action: 'auth.login_failed', actorUserId: user.id, organizationId: user.organizationId });
+      throw new UnauthorizedException('Credenciais inválidas.');
+    }
+    await audit(this.db, { action: 'auth.login', actorUserId: user.id, organizationId: user.organizationId });
     return this.session(user.id);
   }
+  /** Changes the password and revokes every other session of the user. */
+  async changePassword(header: string | undefined, body: { currentPassword?: unknown; newPassword?: unknown } | undefined) {
+    const account = await this.authenticate(header);
+    const current = typeof body?.currentPassword === 'string' ? body.currentPassword : '';
+    const next = typeof body?.newPassword === 'string' ? body.newPassword : '';
+    if (next.length < this.minimumPasswordLength || next.length > 128) {
+      throw new BadRequestException(`A nova senha deve ter de ${this.minimumPasswordLength} a 128 caracteres.`);
+    }
+    if (next === current) throw new BadRequestException('A nova senha deve ser diferente da atual.');
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: account.userId } });
+    if (!current || current.length > 128 || !await verifyPassword(current, user.passwordHash)) {
+      await audit(this.db, { action: 'auth.password_change_failed', actorUserId: user.id, organizationId: user.organizationId });
+      throw new UnauthorizedException('Senha atual incorreta.');
+    }
+    const passwordHash = await hashPassword(next);
+    const keep = this.parse(header);
+    await this.db.$transaction([
+      this.db.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      this.db.session.deleteMany({ where: { userId: user.id, tokenHash: { not: keep } } }),
+      this.db.auditLog.create({ data: { action: 'auth.password_changed', actorUserId: user.id, organizationId: user.organizationId } }),
+    ]);
+    return { ok: true };
+  }
+  /** Removes expired sessions. Called on each new session; cheap thanks to the expiresAt index. */
+  async purgeExpiredSessions(now = new Date()) {
+    const { count } = await this.db.session.deleteMany({ where: { expiresAt: { lte: now } } });
+    return count;
+  }
   private async session(userId: string) {
+    await this.purgeExpiredSessions();
     const token = newToken();
     const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
     await this.db.session.create({ data: { userId, tokenHash: tokenHash(token), expiresAt } });

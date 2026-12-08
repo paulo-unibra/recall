@@ -9,12 +9,20 @@ import { ASAAS_WEBHOOK_ROUTE } from './billing/asaas-webhook.controller';
 import { PUBLIC_PLANS_ROUTE } from './billing/catalog.controller';
 import { AppModule } from './app.module';
 import { serverConfig } from './server-config';
+import { RateLimiter, defaultRules } from './security/rate-limit';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
   const { host, requiresPreviewKey, minimumPasswordLength } = serverConfig();
+  const limiter = new RateLimiter(defaultRules);
+  const limit = limiter.middleware();
+  app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    // The Asaas webhook is authenticated by token and retried by Asaas; never throttle it.
+    if (req.url?.split('?')[0] === '/api/' + ASAAS_WEBHOOK_ROUTE) return next();
+    limit(req, res, next);
+  });
   const assets: Record<string, { file: string; type: string }> = {
     '/app': { file: 'index.html', type: 'text/html; charset=utf-8' },
     '/app/': { file: 'index.html', type: 'text/html; charset=utf-8' },

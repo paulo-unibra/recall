@@ -10,4 +10,5 @@ export class MockProvider implements TelephonyProvider {
     const id = randomUUID();
     return { provider: 'mock', providerRef: id, displayName: `DEMO-${areaCode}-${id}`, areaCode };
   }
+  async release(_providerRef: string): Promise<void> {}
 }

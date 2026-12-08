@@ -17,3 +17,5 @@ services:
         sync: false
       - key: PREVIEW_ACCESS_KEY
         generateValue: true
+      - key: TRUST_PROXY
+        value: '1'

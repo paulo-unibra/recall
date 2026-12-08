@@ -7,6 +7,7 @@ async function main() {
   try {
     const user = await db.user.update({ where: { email }, data: { platformRole: action === 'grant' ? PlatformRole.ADMIN : PlatformRole.CUSTOMER }, select: { id: true, platformRole: true } });
     await db.session.deleteMany({ where: { userId: user.id } });
+    await db.auditLog.create({ data: { action: action === 'grant' ? 'admin.role_granted' : 'admin.role_revoked', detail: { userId: user.id, via: 'cli' } } });
     console.log('Perfil atualizado; sessões revogadas:', user.platformRole);
   } finally { await db.$disconnect(); }
 }

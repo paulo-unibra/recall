@@ -52,14 +52,10 @@ assert.equal((await request('/lines')).status, 401);
 const login = await request('/auth/login', 'POST', accounts[0]);
 assert.equal(login.status, 200);
 assert.equal((await request('/auth/me', 'GET', undefined, login.data.token)).status, 200);
-const created = await request('/lines', 'POST', { areaCode: '81' }, a);
-assert.equal(created.status, 201);
-const id = created.data.id;
-assert.equal((await request('/lines', 'GET', undefined, b)).data.length, 0);
-assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, b)).status, 404);
-assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, b)).status, 404);
-assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, a)).status, 201);
-assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, a)).data.length, 1);
+// Chips require a subscription and respect the plan limit.
+const noPlan = await request('/lines', 'POST', { areaCode: '81' }, a);
+assert.equal(noPlan.status, 403);
+assert.equal((await request('/billing/chip-access','GET',undefined,a)).data.status, 'NONE');
 const plans = await request('/billing/plans','GET',undefined,a);
 assert.equal(plans.status,200);
 assert.deepEqual(plans.data.map(({ id, monthlyCents }) => [id, monthlyCents]), [['essential', 1099], ['professional', 2999]]);
@@ -68,6 +64,17 @@ const subscribed = await request('/billing/subscribe','POST',{planId:'essential'
 assert.equal(subscribed.status,201);
 assert.equal(subscribed.data.invoice.amountCents,1099);
 assert.equal((await request('/billing/subscribe','POST',{planId:'essential'},a)).status,409);
+assert.equal((await request('/billing/chip-access','GET',undefined,a)).data.status, 'GRACE');
+const created = await request('/lines', 'POST', { areaCode: '81' }, a);
+assert.equal(created.status, 201);
+const id = created.data.id;
+assert.equal((await request('/lines', 'POST', { areaCode: '11' }, a)).status, 403, 'Pessoa física allows one chip');
+assert.equal((await request('/lines', 'GET', undefined, b)).data.length, 0);
+assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, b)).status, 404);
+assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, b)).status, 404);
+assert.equal((await request('/lines/'+id, 'DELETE', undefined, b)).status, 404);
+assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, a)).status, 201);
+assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, a)).data.length, 1);
 const invoiceId=subscribed.data.invoice.id;
 assert.equal((await request('/billing/invoices/'+invoiceId+'/asaas-sync','POST',undefined,b)).status,404);
 assert.equal((await request('/billing/invoices/'+invoiceId+'/asaas-sync','POST',undefined,a)).status,409);
@@ -77,13 +84,37 @@ assert.equal((await request('/billing/overview','GET',undefined,b)).data.invoice
 assert.equal((await request('/billing/admin/summary','GET',undefined,a)).status,403);
 assert.equal((await request('/billing/invoices/'+invoiceId+'/demo-pay','POST',undefined,a)).data.status,'PAID_DEMO');
 assert.equal((await request('/billing/invoices/'+invoiceId+'/demo-pay','POST',undefined,a)).data.status,'PAID_DEMO');
-assert.equal((await request('/billing/overview','GET',undefined,a)).data.paidDemoCents,1099);
-assert.equal((await request('/billing/cancel','POST',undefined,a)).status,201);
-const companySubscription = await request('/billing/subscribe','POST',{planId:'professional'},a);
-assert.equal(companySubscription.status,201);
-assert.equal(companySubscription.data.invoice.amountCents,2999);
-assert.equal((await request('/billing/cancel','POST',undefined,a)).status,201);
+const paidOverview = (await request('/billing/overview','GET',undefined,a)).data;
+assert.equal(paidOverview.paidDemoCents,1099);
+assert.equal(paidOverview.access.status,'ACTIVE');
+assert.ok(paidOverview.access.remainingDays >= 28);
+// Upgrade raises the chip limit; the new price applies from the next invoice.
+assert.equal((await request('/billing/change-plan','POST',{planId:'essential'},a)).status,409);
+assert.equal((await request('/billing/change-plan','POST',{planId:'professional'},a)).status,201);
+assert.equal((await request('/lines', 'POST', { areaCode: '11' }, a)).status, 201);
+assert.equal((await request('/billing/change-plan','POST',{planId:'essential'},a)).status,409, 'downgrade blocked while over the limit');
+// Cancellation keeps access until the end of the paid period but blocks new chips.
+const canceled = await request('/billing/cancel','POST',undefined,a);
+assert.equal(canceled.status,201);
+assert.equal(canceled.data.access.status,'CANCELED');
+assert.equal((await request('/billing/cancel','POST',undefined,a)).status,201, 'cancel is idempotent');
+assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, a)).status, 200);
+assert.equal((await request('/lines', 'POST', { areaCode: '21' }, a)).status, 403);
+assert.equal((await request('/lines/'+id, 'DELETE', undefined, a)).status, 200);
 assert.equal((await request('/billing/overview','GET',undefined,a)).data.pendingCents,0);
+// Password change revokes other sessions and keeps the current one.
+const other = await request('/auth/login', 'POST', accounts[0]);
+const newPassword = password + '-new';
+assert.equal((await request('/auth/password','POST',{currentPassword:'wrong-password',newPassword},a)).status,401);
+assert.equal((await request('/auth/password','POST',{currentPassword:password,newPassword},a)).status,200);
+assert.equal((await request('/auth/me', 'GET', undefined, other.data.token)).status, 401);
+assert.equal((await request('/auth/me', 'GET', undefined, a)).status, 200);
 assert.equal((await request('/auth/logout', 'POST', undefined, a)).status, 200);
 assert.equal((await request('/auth/me', 'GET', undefined, a)).status, 401);
-console.log('Smoke: health, authentication, isolation, SMS simulation and logout passed');
+// Brute force on login is throttled (keep last: it exhausts this client's auth budget).
+let throttled = false;
+for (let i = 0; i < 12 && !throttled; i++) {
+  throttled = (await request('/auth/login', 'POST', { email: accounts[1].email, password: 'wrong-password' })).status === 429;
+}
+assert.ok(throttled, 'login attempts are rate limited');
+console.log('Smoke: health, authentication, isolation, entitlement, chip limits, cancellation, password change and rate limit passed');

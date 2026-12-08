@@ -95,6 +95,7 @@
           <h1 id="chips-title" tabindex="-1">Meus chips e SMS</h1>
           <p class="muted">Selecione um chip de teste para acompanhar as mensagens da linha.</p>
         </div>
+        <p class="access-banner" id="access-banner" role="status" hidden></p>
         <div class="inbox-layout">
           <section class="panel chips-panel" aria-labelledby="lines-title">
             <div class="panel-heading"><h2 id="lines-title">Meus chips</h2><span class="pill" id="count">0 chips</span></div>
@@ -112,7 +113,10 @@
           <section class="panel inbox-panel" aria-labelledby="inbox-title" id="inbox">
             <div class="panel-heading inbox-heading">
               <div><h2 id="inbox-title">Caixa de SMS</h2><p class="muted" id="selected">Selecione um chip</p></div>
-              <button id="simulate" class="button secondary" type="button" disabled>Simular SMS</button>
+              <div class="controls">
+                <button id="simulate" class="button secondary" type="button" disabled>Simular SMS</button>
+                <button id="remove-line" class="button secondary" type="button" disabled>Remover chip</button>
+              </div>
             </div>
             <div class="panel-body message-list" id="messages" aria-live="polite"></div>
           </section>
@@ -134,6 +138,17 @@
           <h2 id="invoices-title">Histórico de cobranças</h2>
           <div class="panel" id="billing-invoices"></div>
         </section>
+        <details class="panel sandbox">
+          <summary>Segurança da conta</summary>
+          <form class="panel-body password-form" id="password-form">
+            <label for="current-password">Senha atual</label>
+            <input id="current-password" type="password" autocomplete="current-password" required maxlength="128">
+            <label for="new-password">Nova senha</label>
+            <input id="new-password" type="password" autocomplete="new-password" required minlength="__MIN_PASSWORD_LENGTH__" maxlength="128">
+            <p class="muted">Ao trocar a senha, as outras sessões abertas desta conta são encerradas.</p>
+            <div class="controls"><button id="password-submit" class="button primary" type="submit">Trocar senha</button></div>
+          </form>
+        </details>
         <details class="panel sandbox">
           <summary>Conexão com o Asaas Sandbox</summary>
           <div class="panel-body">
@@ -199,6 +214,7 @@
               <button class="button secondary" data-section="organizations" type="button" aria-pressed="true">Contas</button>
               <button class="button secondary" data-section="users" type="button" aria-pressed="false">Usuários</button>
               <button class="button secondary" data-section="lines" type="button" aria-pressed="false">Chips</button>
+              <button class="button secondary" data-section="audit" type="button" aria-pressed="false">Auditoria</button>
             </div>
             <div class="table-scroll" tabindex="0" aria-label="Tabela de cadastros"><table><thead><tr id="admin-head"></tr></thead><tbody id="admin-rows"></tbody></table></div>
             <div class="panel-heading pagination">

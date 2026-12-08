@@ -9,6 +9,10 @@ export class AuthController {
   login(@Body() body: Credentials) { return this.auth.login(body); }
   @Get('me')
   me(@Headers('authorization') header?: string) { return this.auth.authenticate(header); }
+  @Post('password') @HttpCode(200)
+  password(@Headers('authorization') header: string | undefined, @Body() body: { currentPassword?: unknown; newPassword?: unknown } | undefined) {
+    return this.auth.changePassword(header, body);
+  }
   @Post('logout') @HttpCode(200)
   logout(@Headers('authorization') header?: string) { return this.auth.logout(header); }
 }

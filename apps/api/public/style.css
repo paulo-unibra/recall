@@ -326,3 +326,8 @@ td { font-size: .875rem; }
   .sidebar-bottom button, .sidebar-bottom a, .app-nav button { padding-inline: .4rem; font-size: .8rem; }
   .app-nav button { gap: .35rem; }
 }
+
+.access-banner { max-width: 73rem; margin-block: 0 1rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 9px; overflow-wrap: anywhere; }
+.access-banner[data-kind="pending"] { color: var(--amber); background: var(--amber-soft); border-color: currentColor; }
+.access-banner[data-kind="error"] { color: var(--red); background: var(--red-soft); border-color: #efb8bf; }
+.password-form { display: grid; gap: .45rem; max-width: 26rem; }

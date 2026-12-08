@@ -21,6 +21,8 @@ let busy = false;
 let lines = [];
 let selected = '';
 let billingActive = false;
+let currentPlanId = '';
+let access = null;
 let adminTab = 'organizations';
 let adminPage = 1;
 let adminHasNext = false;
@@ -93,9 +95,12 @@ function syncActions() {
   $('submit').textContent = busy && !account ? (registering ? 'Criando conta…' : 'Entrando…') : (registering ? 'Criar conta' : 'Entrar');
   $('switch').disabled = busy;
   $('password-toggle').disabled = busy;
-  $('create').disabled = busy || !$('ddd').options.length;
+  const full = access && access.maxChips !== null && lines.length >= access.maxChips;
+  $('create').disabled = busy || !$('ddd').options.length || !access?.allowed || access.status === 'CANCELED' || full;
+  $('remove-line').disabled = busy || !selected;
+  $('password-submit').disabled = busy;
   $('ddd').disabled = busy || !$('ddd').options.length;
-  $('simulate').disabled = busy || !selected;
+  $('simulate').disabled = busy || !selected || !access?.allowed;
   $('billing-cancel').hidden = !billingActive;
   $('billing-cancel').disabled = busy;
   $('asaas-diagnose').disabled = busy;
@@ -106,7 +111,7 @@ function syncActions() {
   $('sales-status').disabled = busy;
   $('logout').disabled = busy;
   for (const control of [...sectionButtons, ...adminButtons, ...document.querySelectorAll('[data-action], .line')]) {
-    control.disabled = busy || (control.hasAttribute('data-subscribe') && billingActive);
+    control.disabled = busy || control.hasAttribute('data-current');
   }
 }
 
@@ -165,6 +170,10 @@ function clearSession() {
   lines = [];
   selected = '';
   billingActive = false;
+  currentPlanId = '';
+  access = null;
+  $('access-banner').hidden = true;
+  $('password-form').reset();
   adminTab = 'organizations';
   adminPage = 1;
   adminHasNext = false;
@@ -220,6 +229,7 @@ $('auth-form').addEventListener('submit', event => {
       $('auth').hidden = true;
       $('dashboard').hidden = false;
       selected = lines[0]?.id || '';
+      await loadAccess();
       renderLines();
       showView('chips', true);
       await loadMessages();
@@ -251,8 +261,46 @@ function chipLabel(line) {
   return 'Chip ' + (lines.length - lines.findIndex(chip => chip.id === line.id));
 }
 
+const accessLabels = {
+  NONE: ['Assine um plano em Planos e cobranças para adicionar chips e ler os SMS.', 'error'],
+  GRACE: ['Primeira cobrança em aberto. Pague até {grace} para manter o acesso aos chips.', 'pending'],
+  OVERDUE: ['Há uma cobrança vencida. Pague em Planos e cobranças para voltar a ler os SMS.', 'error'],
+  CANCELED: ['Assinatura cancelada. Você acessa os chips até {until} ({days}).', 'pending'],
+  ENDED: ['O acesso aos chips terminou. Assine novamente para voltar a usar.', 'error'],
+};
+
+function daysLabel(days) {
+  return days === 1 ? '1 dia' : days + ' dias';
+}
+
+function accessText(state) {
+  const label = accessLabels[state?.status];
+  if (!label) return null;
+  return [label[0]
+    .replace('{grace}', state.graceUntil ? dateOnly.format(new Date(state.graceUntil)) : '')
+    .replace('{until}', state.accessUntil ? dateOnly.format(new Date(state.accessUntil)) : '')
+    .replace('{days}', daysLabel(state.remainingDays)), label[1]];
+}
+
+function renderAccess() {
+  const text = accessText(access);
+  $('access-banner').hidden = !text;
+  if (text) {
+    $('access-banner').textContent = text[0];
+    $('access-banner').dataset.kind = text[1];
+  }
+}
+
+async function loadAccess() {
+  access = await api('billing/chip-access');
+  renderAccess();
+}
+
 function renderLines() {
-  $('count').textContent = lines.length + (lines.length === 1 ? ' chip' : ' chips');
+  const limit = access?.maxChips;
+  $('count').textContent = limit === null || limit === undefined
+    ? lines.length + (lines.length === 1 ? ' chip' : ' chips')
+    : lines.length + ' de ' + limit + (limit === 1 ? ' chip' : ' chips');
   if (!lines.length) {
     $('lines').replaceChildren(empty('Seu primeiro chip', 'Escolha um DDD para adicionar um chip de teste.'));
     return;
@@ -276,6 +324,10 @@ async function loadMessages() {
   $('selected').textContent = line ? chipLabel(line) + ' · DDD ' + line.areaCode : 'Selecione um chip';
   if (!line) {
     $('messages').replaceChildren(empty('Sua caixa de SMS começa aqui', 'Adicione um chip de teste para simular o recebimento de uma mensagem.', 'mail'));
+    return;
+  }
+  if (access && !access.allowed) {
+    $('messages').replaceChildren(empty('SMS indisponíveis', accessText(access)?.[0] || 'Assinatura sem acesso aos chips.', 'mail'));
     return;
   }
 
@@ -324,10 +376,34 @@ $('create').addEventListener('click', () => void run(async () => {
   const line = await api('lines', 'POST', { areaCode: $('ddd').value });
   lines.unshift(line);
   selected = line.id;
+  await loadAccess();
   renderLines();
   await loadMessages();
   notice('Chip de teste adicionado. Você já pode simular um SMS.', 'success');
 }));
+
+$('remove-line').addEventListener('click', () => void run(async () => {
+  const line = lines.find(chip => chip.id === selected);
+  if (!line || !window.confirm('Remover ' + chipLabel(line) + '? As mensagens desta linha serão apagadas.')) return;
+  await api('lines/' + encodeURIComponent(line.id), 'DELETE');
+  lines = lines.filter(chip => chip.id !== line.id);
+  selected = lines[0]?.id || '';
+  renderLines();
+  await loadMessages();
+  notice('Chip removido.', 'success');
+}));
+
+$('password-form').addEventListener('submit', event => {
+  event.preventDefault();
+  void run(async () => {
+    try {
+      await api('auth/password', 'POST', { currentPassword: $('current-password').value, newPassword: $('new-password').value });
+      notice('Senha alterada. As outras sessões foram encerradas.', 'success');
+    } finally {
+      $('password-form').reset();
+    }
+  });
+});
 
 $('simulate').addEventListener('click', () => void run(async () => {
   await api('lines/' + encodeURIComponent(selected) + '/demo-sms', 'POST');
@@ -344,12 +420,25 @@ function metric(label, value) {
 function renderPlan(plan) {
   const element = node('article', '', 'panel plan');
   element.append(node('h3', plan.name), node('p', money(plan.monthlyCents) + '/mês', 'plan-price'), node('p', plan.description, 'muted'));
-  const selectPlan = button('Assinar em teste', 'primary', () => void run(async () => {
-    await api('billing/subscribe', 'POST', { planId: plan.id });
-    await loadBilling();
-    notice('Assinatura de teste criada. A cobrança está no histórico.', 'success');
-  }));
-  selectPlan.dataset.subscribe = '';
+  if (plan.maxChips) element.append(node('p', 'Até ' + plan.maxChips + (plan.maxChips === 1 ? ' chip' : ' chips'), 'muted'));
+  if (billingActive && plan.id === currentPlanId) {
+    const current = button('Plano atual', 'secondary', () => {});
+    current.dataset.current = '';
+    element.append(current);
+    return element;
+  }
+  const selectPlan = billingActive
+    ? button('Trocar para este plano', 'primary', () => void run(async () => {
+      if (!window.confirm('Trocar para o plano ' + plan.name + '? O novo valor vale a partir da próxima cobrança.')) return;
+      await api('billing/change-plan', 'POST', { planId: plan.id });
+      await loadBilling();
+      notice('Plano alterado para ' + plan.name + '.', 'success');
+    }))
+    : button('Assinar em teste', 'primary', () => void run(async () => {
+      await api('billing/subscribe', 'POST', { planId: plan.id });
+      await loadBilling();
+      notice('Assinatura de teste criada. A cobrança está no histórico.', 'success');
+    }));
   element.append(selectPlan);
   return element;
 }
@@ -431,8 +520,16 @@ function renderInvoice(invoice, asaasEnabled) {
 async function loadBilling() {
   const [plans, overview] = await Promise.all([api('catalog/plans'), api('billing/overview')]);
   billingActive = overview.subscription?.status === 'ACTIVE';
+  currentPlanId = billingActive ? overview.subscription.planId : '';
+  access = overview.access;
+  renderAccess();
+  renderLines();
+  const statusLabels = { NONE: 'Sem assinatura', ACTIVE: 'Ativa', GRACE: 'Aguardando pagamento', OVERDUE: 'Pagamento vencido', CANCELED: 'Cancelada', ENDED: 'Encerrada' };
+  const until = access.accessUntil ? dateOnly.format(new Date(access.accessUntil)) + ' (' + daysLabel(access.remainingDays) + ')' : '—';
   $('billing-summary').replaceChildren(
-    metric('Assinatura', billingActive ? overview.subscription.plan.name : 'Sem assinatura'),
+    metric('Assinatura', overview.subscription ? overview.subscription.plan.name + ' · ' + statusLabels[access.status] : 'Sem assinatura'),
+    metric('Acesso pago até', until),
+    metric('Chips em uso', access.maxChips === null ? String(access.usedChips) : access.usedChips + ' de ' + access.maxChips),
     metric('Em aberto', money(overview.pendingCents)),
     metric('Pago em teste', money(overview.paidDemoCents)),
   );
@@ -447,10 +544,12 @@ async function loadBilling() {
 }
 
 $('billing-cancel').addEventListener('click', () => void run(async () => {
-  if (!window.confirm('Cancelar a assinatura de teste e as cobranças pendentes?')) return;
-  await api('billing/cancel', 'POST');
+  if (!window.confirm('Cancelar a assinatura de teste? As cobranças pendentes serão canceladas e o acesso continua até o fim do período pago.')) return;
+  const result = await api('billing/cancel', 'POST');
   await loadBilling();
-  notice('Assinatura de teste cancelada.', 'success');
+  notice(result.access.allowed
+    ? 'Assinatura cancelada. Você acessa os chips até ' + dateOnly.format(new Date(result.access.accessUntil)) + '.'
+    : 'Assinatura cancelada. Não havia período pago em aberto.', 'success');
 }));
 
 $('asaas-diagnose').addEventListener('click', () => void run(async () => {
@@ -588,21 +687,33 @@ const adminColumns = {
   organizations: ['Conta', 'Usuários', 'Chips'],
   users: ['E-mail', 'Conta', 'Perfil'],
   lines: ['Chip', 'Conta', 'DDD', 'SMS'],
+  audit: ['Data', 'Ação', 'Conta'],
+};
+
+const auditLabels = {
+  'account.registered': 'Conta criada', 'auth.login': 'Login', 'auth.login_failed': 'Login recusado',
+  'auth.password_changed': 'Senha alterada', 'auth.password_change_failed': 'Troca de senha recusada',
+  'subscription.created': 'Assinatura criada', 'subscription.plan_changed': 'Plano trocado', 'subscription.canceled': 'Assinatura cancelada',
+  'invoice.paid_demo': 'Pagamento de teste', 'invoice.renewal_issued': 'Renovação emitida', 'invoice.asaas_status': 'Status Asaas',
+  'line.created': 'Chip adicionado', 'line.removed': 'Chip removido', 'admin.plan_updated': 'Plano do catálogo editado',
+  'admin.role_granted': 'Perfil admin concedido', 'admin.role_revoked': 'Perfil admin retirado',
 };
 
 function adminCells(row, tab) {
   if (tab === 'organizations') return [row.name, row._count.users, row._count.lines];
+  if (tab === 'audit') return [dateTime.format(new Date(row.createdAt)), auditLabels[row.action] || row.action, row.organization?.name || '—'];
   if (tab === 'users') return [row.email, row.organization.name, row.platformRole === 'ADMIN' ? 'Administração' : 'Cliente'];
   return [row.displayName, row.organization.name, row.areaCode, row._count.messages];
 }
 
 async function loadAdmin(tab = adminTab, page = adminPage) {
-  const [stats, rows, billing] = await Promise.all([
+  const [stats, result, billing] = await Promise.all([
     api('admin/overview'), api('admin/' + tab + '?page=' + page), api('billing/admin/summary'),
   ]);
+  const rows = Array.isArray(result) ? result : result.items;
   adminTab = tab;
   adminPage = page;
-  adminHasNext = rows.length === 25 && page < 1000;
+  adminHasNext = Array.isArray(result) ? rows.length === 25 && page < 1000 : result.hasMore;
   const total = status => billing.totals.find(item => item.status === status)?._sum.amountCents || 0;
   $('metrics').replaceChildren(...[
     ['Contas', stats.organizations], ['Usuários', stats.users], ['Chips', stats.lines],

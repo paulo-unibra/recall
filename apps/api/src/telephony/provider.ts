@@ -7,4 +7,6 @@ export interface ProvisionedLine {
 export interface TelephonyProvider {
   availableAreaCodes(): readonly string[];
   provision(areaCode: string): Promise<ProvisionedLine>;
+  /** Returns a line to the carrier. Must be idempotent. */
+  release(providerRef: string): Promise<void>;
 }

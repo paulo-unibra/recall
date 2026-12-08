@@ -13,6 +13,7 @@ model Organization {
   lines     PhoneLine[]
   subscription Subscription?
   invoices Invoice[]
+  auditLogs AuditLog[]
 }
 enum PlatformRole {
   CUSTOMER
@@ -101,6 +102,7 @@ model Invoice {
   createdAt DateTime @default(now())
   dueAt DateTime
   paidAt DateTime?
+  periodEnd DateTime?
   asaasAttempted Boolean @default(false)
   asaasPaymentId String? @unique
   asaasStatus String?
@@ -120,4 +122,16 @@ model AsaasWebhookEvent {
   processedAt   DateTime?
 
   @@index([processedAt, nextAttemptAt])
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  createdAt      DateTime @default(now())
+  actorUserId    String?
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  action         String
+  detail         Json?
+  @@index([createdAt])
+  @@index([organizationId, createdAt])
 }

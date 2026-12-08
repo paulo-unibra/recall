@@ -4,6 +4,7 @@ import {
 import { InvoiceStatus } from '@prisma/client';
 import { Database } from '../database';
 import { AuthService } from '../auth/auth.service';
+import { audit } from '../audit/audit';
 
 type CatalogUpdate = {
   name?: unknown;
@@ -19,6 +20,7 @@ export class AdminController {
   private async authorize(header?: string) {
     const account = await this.auth.authenticate(header);
     if (account.platformRole !== 'ADMIN') throw new ForbiddenException('Acesso administrativo restrito.');
+    return account;
   }
   @Get('overview')
   async overview(@Headers('authorization') header?: string) {
@@ -66,7 +68,7 @@ export class AdminController {
 
   @Patch('catalog/:id')
   async updatePlan(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body?: CatalogUpdate) {
-    await this.authorize(header);
+    const admin = await this.authorize(header);
     const plan = await this.db.plan.findFirst({ where: { id, displayOrder: { not: null } } });
     if (!plan) throw new NotFoundException('Plano não encontrado no catálogo.');
 
@@ -86,17 +88,32 @@ export class AdminController {
       throw new BadRequestException('Informe um limite de 1 a 1.000 chips.');
     }
 
-    return this.db.plan.update({
-      where: { id },
-      data: {
-        name,
-        description,
-        monthlyCents: custom ? null : monthlyCents as number,
-        maxChips: maxChips as number | null,
-        published,
-        active: published && !custom,
-      },
+    const data = {
+      name,
+      description,
+      monthlyCents: custom ? null : monthlyCents as number,
+      maxChips: maxChips as number | null,
+      published,
+      active: published && !custom,
+    };
+    return this.db.$transaction(async tx => {
+      const updated = await tx.plan.update({ where: { id }, data });
+      await audit(tx, {
+        action: 'admin.plan_updated', actorUserId: admin.userId, organizationId: admin.organizationId,
+        detail: { planId: id, before: { name: plan.name, monthlyCents: plan.monthlyCents, maxChips: plan.maxChips, published: plan.published }, after: data },
+      });
+      return updated;
     });
+  }
+
+  @Get('audit')
+  async auditLog(@Headers('authorization') header: string | undefined, @Query('page') page?: string) {
+    await this.authorize(header);
+    const rows = await this.db.auditLog.findMany({
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: offset(page), take: 26,
+      select: { id: true, createdAt: true, action: true, actorUserId: true, detail: true, organization: { select: { name: true } } },
+    });
+    return { items: rows.slice(0, 25), hasMore: rows.length > 25 && offset(page) < 999 * 25 };
   }
 
   @Get('sales')
