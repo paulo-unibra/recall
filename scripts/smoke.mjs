@@ -20,6 +20,10 @@ for (const account of accounts) {
   tokens.push(registered.data.token);
 }
 const [a,b] = tokens;
+for (const path of ['/admin/overview','/admin/organizations','/admin/users','/admin/lines']) {
+  assert.equal((await request(path, 'GET', undefined, a)).status, 403);
+  assert.equal((await request(path)).status, 401);
+}
 assert.equal((await request('/lines')).status, 401);
 const login = await request('/auth/login', 'POST', accounts[0]);
 assert.equal(login.status, 200);

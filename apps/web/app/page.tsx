@@ -10,8 +10,9 @@ async function request<T>(path: string, init?: RequestInit, token?: string): Pro
   return res.json() as Promise<T>;
 }
 type Session = { token: string; expiresAt: string };
-type Account = { email: string; organizationName: string };
+type Account = { email: string; organizationName: string; platformRole: 'ADMIN' | 'CUSTOMER' };
 export default function Home() {
+  const [adminView, setAdminView] = useState(false);
   const [token, setToken] = useState('');
   const [account, setAccount] = useState<Account | null>(null);
   const [register, setRegister] = useState(false);
@@ -33,9 +34,9 @@ export default function Home() {
     setBusy(true);
     try { await request('auth/logout', { method: 'POST' }, token); }
     catch { setError('Sessão local encerrada; a revogação remota não foi confirmada.'); }
-    finally { setToken(''); setAccount(null); setPassword(''); setBusy(false); }
+    finally { setToken(''); setAccount(null); setAdminView(false); setPassword(''); setBusy(false); }
   }
-  if (token && account) return <Dashboard token={token} account={account} logout={logout} />;
+  if (token && account) return adminView && account.platformRole === 'ADMIN' ? <AdminPanel token={token} back={()=>setAdminView(false)} logout={logout} /> : <Dashboard token={token} account={account} logout={logout} openAdmin={()=>setAdminView(true)} />;
   return <main><header><strong className="brand">recall<span>.</span></strong><span className="tag">Ambiente local de teste</span></header>
     <section className="hero"><h1>{register ? 'Crie uma conta de teste' : 'Acesse sua conta'}</h1><p>Use somente informações fictícias neste ambiente de desenvolvimento.</p></section>
     <article style={{maxWidth:480}}><form onSubmit={submit}>
@@ -47,7 +48,7 @@ export default function Home() {
       <button type="button" disabled={busy} onClick={()=>{setRegister(v=>!v);setError('');}}>{register ? 'Já tenho conta' : 'Criar conta de teste'}</button>
     </form></article></main>;
 }
-function Dashboard({ token, account, logout }: { token:string; account:Account; logout:()=>Promise<void> }) {
+function Dashboard({ token, account, logout, openAdmin }: { token:string; account:Account; logout:()=>Promise<void>; openAdmin:()=>void }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [codes, setCodes] = useState<string[]>([]);
   const [ddd, setDdd] = useState('81');
@@ -86,7 +87,7 @@ function Dashboard({ token, account, logout }: { token:string; account:Account; 
   }
   const line = lines.find(item => item.id === selected);
   return <main>
-    <header><strong className="brand">recall<span>.</span></strong><span className="tag">{account.organizationName} · Demo</span><button type="button" onClick={logout}>Sair</button></header>
+    <header><strong className="brand">recall<span>.</span></strong><span className="tag">{account.organizationName} · Demo</span>{account.platformRole === "ADMIN" && <button type="button" onClick={openAdmin}>Administração</button>}<button type="button" onClick={logout}>Sair</button></header>
     <section className="hero"><p className="eyebrow">TELEFONIA DIGITAL</p><h1>Seus números, em um só lugar.</h1><p>Gerencie linhas virtuais e consulte mensagens. Este ambiente utiliza somente dados fictícios.</p></section>
     {error && <p role="alert" className="error">{error}</p>}
     <section className="columns">
@@ -98,4 +99,37 @@ function Dashboard({ token, account, logout }: { token:string; account:Account; 
     </section>
     <footer>Recall · MVP local · Sem telefonia real</footer>
   </main>;
+}
+
+type Overview = { organizations: number; users: number; lines: number; messages: number; activeSessions: number };
+type OrgRow = { id: string; name: string; createdAt: string; _count: { users: number; lines: number } };
+type UserRow = { id: string; email: string; platformRole: string; organization: { name: string } };
+type LineRow = { id: string; displayName: string; areaCode: string; provider: string; organization: { name: string }; _count: { messages: number } };
+type AdminTab = 'organizations' | 'users' | 'lines';
+function AdminPanel({ token, back, logout }: { token:string; back:()=>void; logout:()=>Promise<void> }) {
+  const [overview,setOverview] = useState<Overview|null>(null);
+  const [tab,setTab] = useState<AdminTab>('organizations');
+  const [page,setPage] = useState(1);
+  const [rows,setRows] = useState<(OrgRow|UserRow|LineRow)[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState('');
+  const [refresh,setRefresh] = useState(0);
+  useEffect(()=>{
+    let active=true; setLoading(true); setError(''); setRows([]);
+    Promise.all([request<Overview>('admin/overview',undefined,token),request<(OrgRow|UserRow|LineRow)[]>('admin/'+tab+'?page='+page,undefined,token)])
+      .then(([stats,list])=>{if(active){setOverview(stats);setRows(list);}})
+      .catch(()=>{if(active){setOverview(null);setError('Acesso administrativo indisponível. Confira sua permissão e sessão.');}})
+      .finally(()=>{if(active)setLoading(false);});
+    return ()=>{active=false;};
+  },[token,tab,page,refresh]);
+  const cards = overview ? [['Empresas',overview.organizations],['Usuários',overview.users],['Linhas demo',overview.lines],['SMS simulados',overview.messages],['Sessões válidas',overview.activeSessions]] : [];
+  return <main><header><strong className="brand">recall<span>.</span></strong><span className="tag">Administração · Ambiente local</span><button onClick={back}>Painel do cliente</button><button onClick={logout}>Sair</button></header>
+    <section className="hero"><p className="eyebrow">OPERAÇÕES</p><h1>Painel administrativo</h1><p>Visão de contas e recursos da plataforma. Não inclui faturamento ou tráfego real.</p><button disabled={loading} onClick={()=>setRefresh(v=>v+1)}>Atualizar</button></section>
+    {error && <p role="alert" className="error">{error}</p>}
+    <section className="admin-stats">{cards.map(([label,value])=><article key={label}><p className="muted">{label}</p><strong className="metric">{value}</strong></article>)}</section>
+    <article><nav className="admin-tabs" aria-label="Seções administrativas">{([['organizations','Empresas'],['users','Usuários'],['lines','Linhas']] as const).map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setPage(1);}}>{label}</button>)}</nav>
+      {loading ? <p>Carregando...</p> : !error && <div className="table-scroll"><table><thead><tr>{(tab==='organizations'?['Empresa','Usuários','Linhas']:tab==='users'?['E-mail','Empresa','Perfil']:['Linha','Empresa','DDD','SMS']).map(h=><th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{rows.map(row=>{const cells = 'displayName' in row ? [row.displayName,row.organization.name,row.areaCode,row._count.messages] : 'email' in row ? [row.email,row.organization.name,row.platformRole] : [row.name,row._count.users,row._count.lines];return <tr key={row.id}>{cells.map((value,i)=><td key={i}>{value}</td>)}</tr>;})}</tbody></table>{!rows.length&&<p className="muted">Nenhum registro nesta página.</p>}</div>}
+      <div className="controls"><button disabled={loading||page===1} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page}</span><button disabled={loading||rows.length<25||page>=1000} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
+    </article><footer>Recall · Administração somente leitura · Dados de teste</footer></main>;
 }

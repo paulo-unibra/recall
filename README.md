@@ -34,3 +34,12 @@ GitHub Pages publica `docs/index.html` a partir da pasta `/docs`. A demonstraç�
 
 ## Prévia remota e CI
 A configuração de deploy privado do back-end está em `render.yaml`; consulte [o guia](docs/deploy.md). A migração inicial destina-se a bancos vazios; ambientes antigos precisam de baseline revisado. A demonstração pública do GitHub Pages permanece isolada.
+
+## Painel administrativo local
+Após aplicar as migrações, crie uma conta fictícia pelo front-end. Somente o operador com acesso ao banco e ao terminal pode conceder ou retirar o perfil administrativo. O cadastro público nunca atribui esse perfil.
+
+```sh
+npx dotenv -e .env -- npm run admin:role -w @recall/api -- admin@example.test grant
+```
+
+Use `revoke` para retirar o perfil. As sessões anteriores são revogadas; faça login novamente. A opção Administração aparece no painel. Os endpoints são somente leitura, paginados e não retornam senhas, tokens ou conteúdo de SMS. Não é um painel financeiro: assinatura e faturamento ainda não foram implementados.

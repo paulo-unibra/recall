@@ -6,8 +6,10 @@ import { MockProvider } from './telephony/mock-provider';
 import { AuthService } from './auth/auth.service';
 import { AuthController } from './auth/auth.controller';
 
+import { AdminController } from './admin/admin.controller';
+
 @Module({
-  controllers: [RecallController, AuthController],
+  controllers: [RecallController, AuthController, AdminController],
   providers: [Database, MockProvider, AuthService],
 })
 export class AppModule {}

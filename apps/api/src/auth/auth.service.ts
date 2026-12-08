@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, PlatformRole } from '@prisma/client';
 import { Database } from '../database';
 import { hashPassword, verifyPassword, newToken, tokenHash } from './crypto';
 
-export type Account = { userId: string; organizationId: string; email: string; organizationName: string };
+export type Account = { userId: string; organizationId: string; email: string; organizationName: string; platformRole: PlatformRole };
 export type Credentials = { email?: unknown; password?: unknown; organizationName?: unknown };
 
 @Injectable()
@@ -53,7 +53,7 @@ export class AuthService {
     const session = await this.db.session.findUnique({ where: { tokenHash: this.parse(header) }, include: { user: { include: { organization: true } } } });
     if (!session || session.expiresAt <= new Date()) throw new UnauthorizedException('Sessão inválida ou expirada.');
     const user = session.user;
-    return { userId: user.id, email: user.email, organizationId: user.organizationId, organizationName: user.organization.name };
+    return { userId: user.id, email: user.email, organizationId: user.organizationId, organizationName: user.organization.name, platformRole: user.platformRole };
   }
   async logout(header?: string) {
     await this.db.session.deleteMany({ where: { tokenHash: this.parse(header) } });

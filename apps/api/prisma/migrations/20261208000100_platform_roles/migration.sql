@@ -1,0 +1,2 @@
+CREATE TYPE "PlatformRole" AS ENUM ('CUSTOMER', 'ADMIN');
+ALTER TABLE "User" ADD COLUMN "platformRole" "PlatformRole" NOT NULL DEFAULT 'CUSTOMER';

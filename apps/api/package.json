@@ -6,10 +6,11 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "test": "tsx --test src/telephony/mock-provider.test.ts src/auth/crypto.test.ts src/recall.controller.test.ts",
+    "test": "tsx --test src/telephony/mock-provider.test.ts src/auth/crypto.test.ts src/recall.controller.test.ts src/admin/admin.controller.test.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "admin:role": "tsx src/admin/set-role.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

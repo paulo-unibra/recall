@@ -12,7 +12,12 @@ model Organization {
   users     User[]
   lines     PhoneLine[]
 }
+enum PlatformRole {
+  CUSTOMER
+  ADMIN
+}
 model User {
+  platformRole PlatformRole @default(CUSTOMER)
   id             String @id @default(uuid())
   email          String @unique
   passwordHash   String
