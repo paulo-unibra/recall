@@ -49,3 +49,6 @@ Abra https://recall-api-preview.onrender.com/app. A interface e a API compartilh
 
 ## Financeiro demonstrativo
 Planos de exemplo (R$ 29,90 / 59,90 / 99,90), assinatura, cobrança inicial com vencimento em sete dias, cancelamento e confirmação simulada de pagamento. Os valores são definidos no servidor em centavos. A assinatura é apenas um estado de demonstração; não concede direitos de telefonia, não há renovação automática ou dinheiro real. Uma assinatura ativa por organização. O histórico preserva valor e nome do plano. Os indicadores administrativos também são fictícios. O Asaas e uma carteira de créditos real serão implementados separadamente. A migration de financeiro deve ser aplicada antes do deploy; no Supabase, manter schema privado e RLS, sem acesso direto para anon/authenticated.
+
+## Asaas Sandbox
+Consulte [o guia de configuração e conciliação](docs/asaas.md). Não há cobranças reais nem renovação automática.

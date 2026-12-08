@@ -98,6 +98,12 @@ model Invoice {
   createdAt DateTime @default(now())
   dueAt DateTime
   paidAt DateTime?
+  asaasAttempted Boolean @default(false)
+  asaasPaymentId String? @unique
+  asaasStatus String?
+  asaasMethod String?
+  asaasCustomerId String?
+  asaasInvoiceUrl String?
   @@index([organizationId, createdAt])
   @@index([subscriptionId])
 }

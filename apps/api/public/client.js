@@ -36,7 +36,16 @@ async function billingLoad(){
  billingActive=overview.subscription?.status==='ACTIVE';
  $('billing-summary').replaceChildren(metric('Assinatura',billingActive?overview.subscription.plan.name:'Sem assinatura ativa'),metric('Em aberto (demo)',brl(overview.pendingCents)),metric('Pago (demo)',brl(overview.paidDemoCents)));
  $('billing-plans').replaceChildren(...plans.map(p=>{const el=node('div',p.name,'metric');el.append(node('strong',brl(p.monthlyCents)+'/mês'),node('p',p.description));const b=node('button','Assinar (demo)');b.type='button';b.disabled=billingActive;b.dataset.subscribe='1';b.addEventListener('click',()=>run(async()=>{await api('billing/subscribe','POST',{planId:p.id});await billingLoad();}));el.append(b);return el;}));
- $('billing-invoices').replaceChildren(...overview.invoices.map(i=>{const el=node('div','','message');el.append(node('strong',i.planName+' · '+brl(i.amountCents)),node('small','Vencimento: '+new Date(i.dueAt).toLocaleDateString('pt-BR')),node('p',({PENDING:'Pendente',PAID_DEMO:'Pago (simulado)',CANCELED:'Cancelado'})[i.status]||i.status));if(i.status==='PENDING'){const b=node('button','Simular pagamento');b.type='button';b.addEventListener('click',()=>run(async()=>{await api('billing/invoices/'+encodeURIComponent(i.id)+'/demo-pay','POST');await billingLoad();}));el.append(b);}return el;}));
+ $('billing-invoices').replaceChildren(...overview.invoices.map(i=>{const el=node('div','','message');el.append(node('strong',i.planName+' · '+brl(i.amountCents)),node('small','Vencimento: '+new Date(i.dueAt).toLocaleDateString('pt-BR')),node('p',({PENDING:'Pendente',PAID_DEMO:'Pago (simulado)',CANCELED:'Cancelado'})[i.status]||i.status));if(i.status==='PENDING'&&!i.asaasAttempted){const b=node('button','Simular pagamento');b.type='button';b.addEventListener('click',()=>run(async()=>{await api('billing/invoices/'+encodeURIComponent(i.id)+'/demo-pay','POST');await billingLoad();}));el.append(b);}
+ if(i.asaasAttempted){
+  el.append(node('p','Asaas Sandbox: '+(i.asaasStatus||'Em conciliação')));
+  if(i.asaasInvoiceUrl){const a=node('a','Abrir fatura Sandbox');a.href=i.asaasInvoiceUrl;a.target='_blank';a.rel='noopener noreferrer';el.append(a);}
+  const sync=node('button','Consultar status no Asaas');sync.type='button';sync.addEventListener('click',()=>run(async()=>{await api('billing/invoices/'+encodeURIComponent(i.id)+'/asaas-sync','POST');await billingLoad();}));el.append(sync);
+ }else if(i.status==='PENDING'&&overview.asaasEnabled){
+  const methods=node('select','');methods.setAttribute('aria-label','Forma de pagamento Sandbox');for(const [v,label] of [['PIX','Pix'],['BOLETO','Boleto'],['UNDEFINED','Escolher na fatura']]){const o=node('option',label);o.value=v;methods.append(o);}
+  const create=node('button','Gerar cobrança Asaas Sandbox');create.type='button';create.addEventListener('click',()=>run(async()=>{try{await api('billing/invoices/'+encodeURIComponent(i.id)+'/asaas','POST',{method:methods.value});}finally{await billingLoad();}}));const controls=node('div','','controls');controls.append(methods,create);el.append(controls);
+ }return el;}));
+ $('asaas-status').textContent=overview.asaasEnabled?'Asaas Sandbox configurado · somente testes':'Asaas Sandbox aguardando configuração no servidor.';
  if(!overview.invoices.length)$('billing-invoices').append(node('p','Sem cobranças.','muted'));
  $('billing').hidden=false;
 }
