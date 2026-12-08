@@ -10,6 +10,13 @@ async function request(path, method = 'GET', body, token, omitKey = false) {
   return { status: res.status, data: await res.json() };
 }
 assert.equal((await request('/health')).status, 200);
+const panel = await fetch(new URL('/app', base));
+assert.equal(panel.status, 200);
+assert.match(await panel.text(), /Chave privada da prévia/);
+assert.match(panel.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+const script = await fetch(new URL('/app/client.js',base));
+assert.equal(script.status,200);
+assert.match(await script.text(), /X-Preview-Key/);
 if (key) assert.equal((await request('/lines', 'GET', undefined, undefined, true)).status, 403);
 const password = 'demo-only-password-123';
 const accounts = ['a','b'].map(name => ({ email: name+'-'+randomUUID()+'@example.test', organizationName: 'Demo '+name, password }));

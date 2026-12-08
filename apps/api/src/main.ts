@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { NestFactory } from '@nestjs/core';
@@ -8,6 +10,24 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
+  const assets: Record<string, { file: string; type: string }> = {
+    '/app': { file: 'index.html', type: 'text/html; charset=utf-8' },
+    '/app/': { file: 'index.html', type: 'text/html; charset=utf-8' },
+    '/app/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' },
+    '/app/client.js': { file: 'client.js', type: 'text/javascript; charset=utf-8' },
+  };
+  app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const path = req.url?.split('?')[0] || '';
+    const asset = Object.prototype.hasOwnProperty.call(assets, path) ? assets[path] : undefined;
+    if (req.method !== 'GET' || !asset) return next();
+    res.setHeader('Content-Type', asset.type);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.end(readFileSync(join(__dirname, '../public', asset.file)));
+  });
   const host = process.env.HOST || '127.0.0.1';
   if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
     const key = process.env.PREVIEW_ACCESS_KEY || '';

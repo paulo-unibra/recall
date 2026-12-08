@@ -43,3 +43,6 @@ npx dotenv -e .env -- npm run admin:role -w @recall/api -- admin@example.test gr
 ```
 
 Use `revoke` para retirar o perfil. As sessões anteriores são revogadas; faça login novamente. A opção Administração aparece no painel. Os endpoints são somente leitura, paginados e não retornam senhas, tokens ou conteúdo de SMS. Não é um painel financeiro: assinatura e faturamento ainda não foram implementados.
+
+## Painel remoto de homologação
+Abra https://recall-api-preview.onrender.com/app. A interface e a API compartilham a mesma origem. O operador digita a PREVIEW_ACCESS_KEY configurada no Render, que permanece apenas na memória da página e é enviada como cabeçalho nas chamadas à API. Não compartilhe a chave com clientes, não a coloque no GitHub nem em URLs. Use somente contas e dados fictícios. O painel tem login, cadastro, linhas, SMS simulados e indicadores administrativos quando o perfil permite. A versão pública do GitHub Pages permanece fictícia.

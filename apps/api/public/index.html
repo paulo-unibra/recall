@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Recall | Painel privado</title><link rel="stylesheet" href="/app/style.css"><script defer src="/app/client.js"></script></head>
+<body><main><header><a class="brand" href="/app">recall<span>.</span></a><span class="tag">Prévia privada</span><a href="https://paulo-unibra.github.io/recall/">Site demonstrativo</a></header>
+<section class="hero"><p class="eyebrow">TELEFONIA DIGITAL</p><h1>Seu painel de testes.</h1><p>Gerencie linhas e mensagens simuladas com armazenamento no banco on-line.</p></section>
+<p class="notice">Use somente contas e dados fictícios. A chave de acesso do ambiente é exclusiva dos responsáveis pelo teste, não de clientes. Nenhum SMS ou número real é contratado.</p>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="auth" class="panel"><h2 id="auth-title">Entrar no Recall</h2><form id="auth-form">
+<label for="key">Chave privada da prévia (PREVIEW_ACCESS_KEY)</label><input id="key" type="password" autocomplete="off" minlength="32" maxlength="256" required>
+<label for="email">E-mail fictício</label><input id="email" type="email" autocomplete="off" maxlength="254" placeholder="teste@example.test" required>
+<div id="org-wrap" hidden><label for="org">Nome da empresa fictícia</label><input id="org" maxlength="100" minlength="2" autocomplete="off"></div>
+<label for="password">Senha de teste (12 a 128 caracteres)</label><input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+<div class="controls"><button id="submit" type="submit">Entrar</button><button id="switch" class="secondary" type="button">Criar conta de teste</button></div></form></section>
+<section id="dashboard" hidden><header><h2 id="account"></h2><div class="controls"><button id="admin-open" hidden type="button">Administração</button><button id="logout" type="button" class="secondary">Sair</button></div></header>
+<div class="columns"><article><h2>Minhas linhas</h2><p id="count" class="muted"></p><label for="ddd">DDD</label><div class="controls"><select id="ddd"></select><button id="create" type="button">Criar linha demo</button></div><div id="lines" class="list"></div></article>
+<article><h2>Caixa de entrada</h2><p id="selected" class="muted"></p><button id="simulate" type="button" disabled>Simular SMS recebido</button><div id="messages" class="list" aria-live="polite"></div></article></div>
+<article id="admin" hidden><h2>Visão administrativa</h2><p class="muted">Indicadores do banco, somente leitura.</p><div id="metrics" class="stats"></div><div class="controls"><button data-section="organizations">Empresas</button><button data-section="users">Usuários</button><button data-section="lines">Linhas</button></div><div class="table-scroll"><table><thead><tr id="admin-head"></tr></thead><tbody id="admin-rows"></tbody></table></div><div class="controls"><button id="prev">Anterior</button><span id="page"></span><button id="next">Próxima</button></div></article></section>
+<footer>Recall · Ambiente privado de homologação · Sem telefonia real</footer></main></body></html>
