@@ -8,8 +8,10 @@ import { AuthController } from './auth/auth.controller';
 
 import { AdminController } from './admin/admin.controller';
 
+import { BillingController } from './billing/billing.controller';
+
 @Module({
-  controllers: [RecallController, AuthController, AdminController],
+  controllers: [RecallController, AuthController, AdminController, BillingController],
   providers: [Database, MockProvider, AuthService],
 })
 export class AppModule {}

@@ -46,3 +46,6 @@ Use `revoke` para retirar o perfil. As sessões anteriores são revogadas; faça
 
 ## Painel remoto de homologação
 Abra https://recall-api-preview.onrender.com/app. A interface e a API compartilham a mesma origem. O operador digita a PREVIEW_ACCESS_KEY configurada no Render, que permanece apenas na memória da página e é enviada como cabeçalho nas chamadas à API. Não compartilhe a chave com clientes, não a coloque no GitHub nem em URLs. Use somente contas e dados fictícios. O painel tem login, cadastro, linhas, SMS simulados e indicadores administrativos quando o perfil permite. A versão pública do GitHub Pages permanece fictícia.
+
+## Financeiro demonstrativo
+Planos de exemplo (R$ 29,90 / 59,90 / 99,90), assinatura, cobrança inicial com vencimento em sete dias, cancelamento e confirmação simulada de pagamento. Os valores são definidos no servidor em centavos. A assinatura é apenas um estado de demonstração; não concede direitos de telefonia, não há renovação automática ou dinheiro real. Uma assinatura ativa por organização. O histórico preserva valor e nome do plano. Os indicadores administrativos também são fictícios. O Asaas e uma carteira de créditos real serão implementados separadamente. A migration de financeiro deve ser aplicada antes do deploy; no Supabase, manter schema privado e RLS, sem acesso direto para anon/authenticated.

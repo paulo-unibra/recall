@@ -11,6 +11,8 @@ model Organization {
   createdAt DateTime @default(now())
   users     User[]
   lines     PhoneLine[]
+  subscription Subscription?
+  invoices Invoice[]
 }
 enum PlatformRole {
   CUSTOMER
@@ -54,4 +56,48 @@ model Sms {
   body       String
   receivedAt DateTime  @default(now())
   @@index([lineId, receivedAt])
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+}
+enum InvoiceStatus {
+  PENDING
+  PAID_DEMO
+  CANCELED
+}
+model Plan {
+  id String @id
+  name String
+  monthlyCents Int
+  description String
+  active Boolean @default(true)
+  subscriptions Subscription[]
+}
+model Subscription {
+  id String @id @default(uuid())
+  organizationId String @unique
+  organization Organization @relation(fields: [organizationId], references: [id])
+  planId String
+  plan Plan @relation(fields: [planId], references: [id])
+  status SubscriptionStatus @default(ACTIVE)
+  startedAt DateTime @default(now())
+  canceledAt DateTime?
+  invoices Invoice[]
+}
+model Invoice {
+  id String @id @default(uuid())
+  organizationId String
+  organization Organization @relation(fields: [organizationId], references: [id])
+  subscriptionId String
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+  planName String
+  amountCents Int
+  status InvoiceStatus @default(PENDING)
+  createdAt DateTime @default(now())
+  dueAt DateTime
+  paidAt DateTime?
+  @@index([organizationId, createdAt])
+  @@index([subscriptionId])
 }
