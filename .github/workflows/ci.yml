@@ -50,3 +50,21 @@ jobs:
           done
           node scripts/smoke.mjs
       - run: node scripts/asaas-webhook-smoke.mjs
+
+  deploy:
+    # Publishes to Render only after build, unit tests and smoke tests pass on main.
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK não configurado; deploy ignorado."
+            exit 0
+          fi
+          curl --silent --show-error --fail -X POST "$RENDER_DEPLOY_HOOK" > /dev/null
+          echo "Deploy solicitado ao Render."

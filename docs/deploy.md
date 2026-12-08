@@ -12,3 +12,11 @@ Para testes locais: copie .env.example, suba o PostgreSQL de desenvolvimento, in
 Se o banco já foi criado por db push, não execute a migração inicial às cegas. Faça backup e compare o schema; faça baseline somente após verificar que corresponde à migração. Nunca force reset em um banco com dados.
 
 Antes de produção: CI verde, revisão de segurança, rate limiting distribuído, verificação de e-mail, recuperação de conta, auditoria, backup, política LGPD, homologação da operadora e configuração de domínio. Não há telefonia real.
+
+## Deploy automático
+Cada push na `main` passa pelo CI (build, testes e smoke tests). Se tudo passar, o job `deploy` chama o Deploy Hook do Render. Para ativar:
+1. No Render, abra **recall-api-preview → Settings → Deploy Hook** e copie a URL.
+2. No GitHub, crie o secret de Actions `RENDER_DEPLOY_HOOK` com essa URL. Pelo terminal: `gh secret set RENDER_DEPLOY_HOOK`.
+3. No Render, desligue o Auto-Deploy (**Settings → Build & Deploy → Auto-Deploy: Off**) para não publicar duas vezes.
+
+Sem o secret, o job apenas registra um aviso e não publica nada. A URL do hook é uma credencial: não a coloque no código nem em issues.
