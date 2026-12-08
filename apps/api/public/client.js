@@ -7,7 +7,7 @@ const passwordInput = $('password');
 const nameInput = $('org');
 const sectionButtons = [...document.querySelectorAll('[data-view]')];
 const adminButtons = [...document.querySelectorAll('[data-section]')];
-const contactPro = 'https://wa.me/5581996298356?text=Ol%C3%A1%21%20Tenho%20interesse%20no%20plano%20Pro%20do%20Recall.';
+const contactPro = 'https://wa.me/5581996298356';
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const dateOnly = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' });
@@ -24,6 +24,9 @@ let billingActive = false;
 let adminTab = 'organizations';
 let adminPage = 1;
 let adminHasNext = false;
+let salesPage = 1;
+let salesStatus = '';
+let salesHasNext = false;
 
 $('key-wrap').hidden = !requiresPreviewKey;
 keyInput.disabled = !requiresPreviewKey;
@@ -98,6 +101,9 @@ function syncActions() {
   $('asaas-diagnose').disabled = busy;
   $('prev').disabled = busy || adminPage === 1;
   $('next').disabled = busy || !adminHasNext;
+  $('sales-prev').disabled = busy || salesPage === 1;
+  $('sales-next').disabled = busy || !salesHasNext;
+  $('sales-status').disabled = busy;
   $('logout').disabled = busy;
   for (const control of [...sectionButtons, ...adminButtons, ...document.querySelectorAll('[data-action], .line')]) {
     control.disabled = busy || (control.hasAttribute('data-subscribe') && billingActive);
@@ -162,6 +168,10 @@ function clearSession() {
   adminTab = 'organizations';
   adminPage = 1;
   adminHasNext = false;
+  salesPage = 1;
+  salesStatus = '';
+  salesHasNext = false;
+  $('sales-status').value = '';
   keyInput.value = '';
   passwordInput.value = '';
   nameInput.value = '';
@@ -171,7 +181,7 @@ function clearSession() {
   $('status').hidden = true;
   $('status').textContent = '';
   $('asaas-diagnostic-result').textContent = '';
-  for (const id of ['lines', 'messages', 'billing-summary', 'billing-plans', 'billing-invoices', 'metrics', 'admin-billing', 'admin-head', 'admin-rows']) {
+  for (const id of ['lines', 'messages', 'billing-summary', 'billing-plans', 'billing-invoices', 'metrics', 'admin-billing', 'admin-head', 'admin-rows', 'admin-plans', 'sales-rows']) {
     $(id).replaceChildren();
   }
   setAuthMode(false);
@@ -344,23 +354,29 @@ function renderPlan(plan) {
   return element;
 }
 
-function customPlan() {
+function customPlan(plan) {
   const element = node('article', '', 'panel plan');
   const link = node('a', 'Conversar no WhatsApp', 'button secondary');
-  link.href = contactPro;
+  const contact = new URL(contactPro);
+  contact.searchParams.set('text', 'Olá! Tenho interesse no plano ' + plan.name + ' do Recall.');
+  link.href = contact.href;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  element.append(node('h3', 'Pro'), node('p', 'Personalizado', 'plan-price'), node('p', 'Converse com a gente sobre quantos chips você precisa.', 'muted'), link);
+  element.append(node('h3', plan.name), node('p', 'Personalizado', 'plan-price'), node('p', plan.description, 'muted'), link);
   return element;
+}
+
+function invoiceBadge(status) {
+  const labels = { PENDING: ['Pendente', 'pending'], PAID_DEMO: ['Pago em teste', 'paid'], CANCELED: ['Cancelado', 'canceled'] };
+  const [label, stateClass] = labels[status] || [status, ''];
+  return node('span', label, 'pill ' + stateClass);
 }
 
 function renderInvoice(invoice, asaasEnabled) {
   const element = node('article', '', 'invoice');
   const path = 'billing/invoices/' + encodeURIComponent(invoice.id);
   const heading = node('div', '', 'message-header');
-  const labels = { PENDING: ['Pendente', 'pending'], PAID_DEMO: ['Pago em teste', 'paid'], CANCELED: ['Cancelado', 'canceled'] };
-  const [label, stateClass] = labels[invoice.status] || [invoice.status, ''];
-  heading.append(node('strong', invoice.planName + ' · ' + money(invoice.amountCents)), node('span', label, 'pill ' + stateClass));
+  heading.append(node('strong', invoice.planName + ' · ' + money(invoice.amountCents)), invoiceBadge(invoice.status));
   element.append(heading, node('small', 'Vencimento em ' + dateOnly.format(new Date(invoice.dueAt)), 'muted'));
 
   if (invoice.asaasAttempted) {
@@ -413,14 +429,16 @@ function renderInvoice(invoice, asaasEnabled) {
 }
 
 async function loadBilling() {
-  const [plans, overview] = await Promise.all([api('billing/plans'), api('billing/overview')]);
+  const [plans, overview] = await Promise.all([api('catalog/plans'), api('billing/overview')]);
   billingActive = overview.subscription?.status === 'ACTIVE';
   $('billing-summary').replaceChildren(
     metric('Assinatura', billingActive ? overview.subscription.plan.name : 'Sem assinatura'),
     metric('Em aberto', money(overview.pendingCents)),
     metric('Pago em teste', money(overview.paidDemoCents)),
   );
-  $('billing-plans').replaceChildren(...plans.map(renderPlan), customPlan());
+  $('billing-plans').replaceChildren(...(plans.length
+    ? plans.map(plan => plan.monthlyCents === null ? customPlan(plan) : renderPlan(plan))
+    : [node('p', 'O catálogo está sem planos publicados.', 'muted')]));
   const invoices = overview.invoices.map(invoice => renderInvoice(invoice, overview.asaasEnabled));
   $('billing-invoices').replaceChildren(...(invoices.length ? invoices : [
     node('div', 'As cobranças de teste aparecerão aqui depois que você selecionar um plano.', 'panel-body muted'),
@@ -442,6 +460,129 @@ $('asaas-diagnose').addEventListener('click', () => void run(async () => {
     ? 'Conexão confirmada. Notificações do cliente desativadas.'
     : 'Conexão confirmada. Desative as notificações do cliente antes de gerar uma cobrança.';
 }));
+
+function catalogField(id, label, tag, value, attributes = {}) {
+  const wrapper = node('div', '', 'field');
+  const caption = node('label', label);
+  caption.htmlFor = id;
+  const input = node(tag);
+  Object.assign(input, attributes, { id, value });
+  wrapper.append(caption, input);
+  return { wrapper, input };
+}
+
+function catalogPlanEditor(plan) {
+  const details = node('details', '', 'panel catalog-plan');
+  const summary = node('summary');
+  const summaryTitle = node('span', '', 'catalog-plan-title');
+  const updateSummary = value => {
+    summaryTitle.replaceChildren(
+      node('strong', value.name),
+      node('span', value.monthlyCents === null ? 'Personalizado' : money(value.monthlyCents) + '/mês', 'muted'),
+      node('span', value.published ? 'Publicado' : 'Oculto', 'pill ' + (value.published ? 'paid' : 'canceled')),
+    );
+  };
+  updateSummary(plan);
+  summary.append(summaryTitle);
+
+  const form = node('form', '', 'catalog-form');
+  const id = 'catalog-' + plan.id;
+  const custom = plan.monthlyCents === null;
+  const name = catalogField(id + '-name', 'Nome público', 'input', plan.name, { required: true, maxLength: 60 });
+  const description = catalogField(id + '-description', 'Descrição', 'textarea', plan.description, { required: true, maxLength: 240, rows: 2 });
+  const chips = catalogField(id + '-chips', 'Limite de chips', 'input', plan.maxChips ?? '', { type: 'number', min: '1', max: '1000', required: !custom });
+  const price = custom ? null : catalogField(id + '-price', 'Mensalidade em R$', 'input', (plan.monthlyCents / 100).toFixed(2), {
+    type: 'number', min: '0.01', max: '10000', step: '0.01', required: true,
+  });
+  if (custom) chips.input.placeholder = 'Sob consulta';
+  const numbers = node('div', '', 'catalog-form-row');
+  if (price) numbers.append(price.wrapper);
+  numbers.append(chips.wrapper);
+
+  const published = node('input');
+  published.type = 'checkbox';
+  published.checked = plan.published;
+  const toggle = node('label', '', 'catalog-toggle');
+  toggle.append(published, 'Exibir na landing');
+  const feedback = node('p', '', 'catalog-feedback');
+  feedback.setAttribute('role', 'status');
+  const save = node('button', 'Salvar plano', 'button primary');
+  save.type = 'submit';
+  save.dataset.action = '';
+  const controls = node('div', '', 'controls');
+  controls.append(toggle, save, feedback);
+  form.append(name.wrapper, description.wrapper, numbers, controls);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void run(async () => {
+      feedback.textContent = '';
+      feedback.dataset.error = 'false';
+      try {
+        const updated = await api('admin/catalog/' + encodeURIComponent(plan.id), 'PATCH', {
+          name: name.input.value,
+          description: description.input.value,
+          monthlyCents: price ? Math.round(price.input.valueAsNumber * 100) : null,
+          maxChips: chips.input.value ? chips.input.valueAsNumber : null,
+          published: published.checked,
+        });
+        name.input.value = updated.name;
+        description.input.value = updated.description;
+        updateSummary(updated);
+        feedback.textContent = 'Plano salvo.';
+      } catch (error) {
+        feedback.dataset.error = 'true';
+        feedback.textContent = error.message;
+      }
+    });
+  });
+  details.append(summary, form);
+  return details;
+}
+
+async function loadCatalog() {
+  const plans = await api('admin/catalog');
+  $('admin-plans').replaceChildren(...plans.map(catalogPlanEditor));
+}
+
+async function loadSales(page = salesPage, status = salesStatus) {
+  const query = new URLSearchParams({ page: String(page), status });
+  const result = await api('admin/sales?' + query);
+  salesPage = page;
+  salesStatus = status;
+  salesHasNext = result.hasMore;
+  const records = result.items.map(sale => {
+    const tr = node('tr');
+    const state = node('td');
+    state.append(invoiceBadge(sale.status));
+    tr.append(
+      node('td', dateTime.format(new Date(sale.createdAt))),
+      node('td', sale.organization.name),
+      node('td', sale.planName),
+      node('td', money(sale.amountCents)),
+      state,
+    );
+    return tr;
+  });
+  if (!records.length) {
+    const row = node('tr');
+    const cell = node('td', 'Nenhuma cobrança com esse filtro.', 'muted');
+    cell.colSpan = 5;
+    row.append(cell);
+    records.push(row);
+  }
+  $('sales-rows').replaceChildren(...records);
+  $('sales-page').textContent = 'Página ' + page;
+}
+
+$('sales-status').addEventListener('change', () => void run(async () => {
+  try {
+    await loadSales(1, $('sales-status').value);
+  } finally {
+    $('sales-status').value = salesStatus;
+  }
+}));
+$('sales-prev').addEventListener('click', () => void run(() => loadSales(salesPage - 1)));
+$('sales-next').addEventListener('click', () => void run(() => loadSales(salesPage + 1)));
 
 const adminColumns = {
   organizations: ['Conta', 'Usuários', 'Chips'],
@@ -500,7 +641,7 @@ for (const control of sectionButtons) {
     if (view === 'billing') await loadBilling();
     if (view === 'admin') {
       if (account?.platformRole !== 'ADMIN') return;
-      await loadAdmin();
+      await Promise.all([loadAdmin(), loadCatalog(), loadSales()]);
     }
     showView(view, true);
   }));

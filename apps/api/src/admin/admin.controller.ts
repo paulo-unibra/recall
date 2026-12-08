@@ -1,6 +1,17 @@
-import { Controller, ForbiddenException, Get, Headers, Inject, Query } from '@nestjs/common';
+import {
+  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Inject, NotFoundException, Param, Patch, Query,
+} from '@nestjs/common';
+import { InvoiceStatus } from '@prisma/client';
 import { Database } from '../database';
 import { AuthService } from '../auth/auth.service';
+
+type CatalogUpdate = {
+  name?: unknown;
+  description?: unknown;
+  monthlyCents?: unknown;
+  maxChips?: unknown;
+  published?: unknown;
+};
 
 @Controller('admin')
 export class AdminController {
@@ -43,6 +54,73 @@ export class AdminController {
         organization: { select: { name: true } }, _count: { select: { messages: true } } },
     });
   }
+
+  @Get('catalog')
+  async catalog(@Headers('authorization') header?: string) {
+    await this.authorize(header);
+    return this.db.plan.findMany({
+      where: { displayOrder: { not: null } },
+      orderBy: { displayOrder: 'asc' },
+    });
+  }
+
+  @Patch('catalog/:id')
+  async updatePlan(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body?: CatalogUpdate) {
+    await this.authorize(header);
+    const plan = await this.db.plan.findFirst({ where: { id, displayOrder: { not: null } } });
+    if (!plan) throw new NotFoundException('Plano não encontrado no catálogo.');
+
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const description = typeof body?.description === 'string' ? body.description.trim() : '';
+    const monthlyCents = body?.monthlyCents;
+    const maxChips = body?.maxChips;
+    const published = body?.published;
+    const custom = plan.monthlyCents === null;
+    if (!name || name.length > 60 || !description || description.length > 240 || typeof published !== 'boolean') {
+      throw new BadRequestException('Informe o nome, a descrição e a visibilidade do plano.');
+    }
+    if (custom ? monthlyCents !== null : !integerBetween(monthlyCents, 1, 1000000)) {
+      throw new BadRequestException('Informe uma mensalidade válida para o plano.');
+    }
+    if (!(custom && maxChips === null) && !integerBetween(maxChips, 1, 1000)) {
+      throw new BadRequestException('Informe um limite de 1 a 1.000 chips.');
+    }
+
+    return this.db.plan.update({
+      where: { id },
+      data: {
+        name,
+        description,
+        monthlyCents: custom ? null : monthlyCents as number,
+        maxChips: maxChips as number | null,
+        published,
+        active: published && !custom,
+      },
+    });
+  }
+
+  @Get('sales')
+  async sales(@Headers('authorization') header: string | undefined, @Query('page') page?: string, @Query('status') status?: string) {
+    await this.authorize(header);
+    if (status && !Object.values(InvoiceStatus).includes(status as InvoiceStatus)) {
+      throw new BadRequestException('Status de cobrança inválido.');
+    }
+    const rows = await this.db.invoice.findMany({
+      where: status ? { status: status as InvoiceStatus } : undefined,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: offset(page),
+      take: 26,
+      select: {
+        id: true, planName: true, amountCents: true, status: true, createdAt: true, paidAt: true,
+        organization: { select: { name: true } },
+      },
+    });
+    return { items: rows.slice(0, 25), hasMore: rows.length > 25 && offset(page) < 999 * 25 };
+  }
+}
+
+function integerBetween(value: unknown, minimum: number, maximum: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 }
 function offset(page?: string) {
   const number = Number(page || 1);

@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { diagnoseSandbox, sandboxConfig } from './billing/asaas';
 import { ASAAS_WEBHOOK_ROUTE } from './billing/asaas-webhook.controller';
+import { PUBLIC_PLANS_ROUTE } from './billing/catalog.controller';
 import { AppModule } from './app.module';
 import { serverConfig } from './server-config';
 
@@ -50,6 +51,7 @@ async function bootstrap() {
       res.setHeader('Cache-Control', 'no-store');
       const path = req.url?.split('?')[0];
       if (req.method === 'GET' && path === '/api/health') return next();
+      if (req.method === 'GET' && path === '/api/' + PUBLIC_PLANS_ROUTE) return next();
       if (req.method === 'POST' && path === '/api/' + ASAAS_WEBHOOK_ROUTE) return next();
       const candidate = req.headers['x-preview-key'];
       if (typeof candidate === 'string' && timingSafeEqual(expected, digest(candidate))) return next();

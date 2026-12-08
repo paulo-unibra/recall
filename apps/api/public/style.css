@@ -37,7 +37,7 @@ h1 { font-size: 2.05rem; font-weight: 800; letter-spacing: -.035em; }
 h2 { font-size: 1.125rem; font-weight: 800; }
 h3 { font-size: 1rem; font-weight: 800; }
 a { color: var(--accent); text-underline-offset: .2em; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 :focus-visible { outline: 3px solid #688df0; outline-offset: 3px; }
 ::selection { color: var(--navy); background: #d2e0ff; }
 .muted { color: var(--muted); }
@@ -131,7 +131,7 @@ small { font-size: .8125rem; }
 .auth-content form { display: grid; gap: 1rem; margin-top: 1.55rem; }
 .field { display: grid; gap: .375rem; }
 label { color: var(--ink); font-size: .875rem; font-weight: 700; }
-input, select {
+input, select, textarea {
   min-height: 2.875rem;
   padding: .55rem .75rem;
   border: 1px solid var(--line-strong);
@@ -139,10 +139,10 @@ input, select {
   background: var(--white);
   color: var(--ink);
 }
-input { width: 100%; min-width: 0; }
+input:not([type="checkbox"]), textarea { width: 100%; min-width: 0; }
 input::placeholder { color: #576a85; }
-input:hover, select:hover { border-color: #899fbe; }
-input:focus, select:focus { border-color: var(--accent); outline: 2px solid #4573e062; outline-offset: 1px; }
+input:hover, select:hover, textarea:hover { border-color: #899fbe; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); outline: 2px solid #4573e062; outline-offset: 1px; }
 .password-field { position: relative; }
 .password-field input { padding-right: 5.5rem; }
 .password-toggle {
@@ -277,6 +277,18 @@ input:focus, select:focus { border-color: var(--accent); outline: 2px solid #457
 .sandbox summary { padding: .8rem 1rem; font-weight: 700; cursor: pointer; }
 .sandbox .panel-body { display: grid; gap: .5rem; padding-top: .2rem; }
 .admin-tabs { justify-content: flex-start; }
+.admin-links { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-top: .65rem; font-size: .875rem; font-weight: 650; }
+.catalog-editor { display: grid; gap: .5rem; }
+.catalog-plan > summary { padding: .75rem 1rem; cursor: pointer; }
+.catalog-plan-title { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .35rem .65rem; margin-left: .2rem; }
+.catalog-form { display: grid; gap: .7rem; padding: 1rem; border-top: 1px solid var(--line); }
+.catalog-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .7rem; }
+.catalog-form textarea { resize: vertical; }
+.catalog-form input[type="checkbox"] { min-height: auto; margin: 0; accent-color: var(--accent); }
+.catalog-form .controls { gap: .5rem .8rem; }
+.catalog-toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; }
+.catalog-feedback { color: var(--green); font-size: .85rem; }
+.catalog-feedback[data-error="true"] { color: var(--red); }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; min-width: 28rem; border-collapse: collapse; text-align: left; }
 th, td { padding: .65rem .8rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

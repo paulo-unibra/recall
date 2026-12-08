@@ -44,7 +44,9 @@ Após aplicar as migrações, crie uma conta fictícia pelo front-end. Somente o
 npx dotenv -e .env -- npm run admin:role -w @recall/api -- admin@example.test grant
 ```
 
-Use `revoke` para retirar o perfil. As sessões anteriores são revogadas; faça login novamente. A opção Administração aparece no painel. Os endpoints são somente leitura, paginados e não retornam senhas, tokens ou conteúdo de SMS. Não é um painel financeiro: assinatura e faturamento ainda não foram implementados.
+Use `revoke` para retirar o perfil. As sessões anteriores são revogadas. Em **Administração**, edite nome, descrição, mensalidade, limite de chips e visibilidade dos planos do site. As alterações valem para novas cobranças e preservam o histórico. Em **Vendas de teste**, filtre as cobranças registradas por status. As simulações anônimas da landing ficam na sessão do navegador.
+
+A landing consulta `GET /api/catalog/plans`. Esse endpoint público retorna apenas os dados dos planos publicados. Se a API estiver indisponível, a landing apresenta um catálogo de demonstração identificado na página.
 
 ## Painel remoto de homologação
 Abra https://recall-api-preview.onrender.com/app. A interface e a API compartilham a mesma origem. O operador digita a PREVIEW_ACCESS_KEY configurada no Render, que permanece apenas na memória da página e é enviada como cabeçalho nas chamadas à API. Não compartilhe a chave com clientes, não a coloque no GitHub nem em URLs. Use somente contas e dados fictícios. O painel tem login, cadastro, linhas, SMS simulados e indicadores administrativos quando o perfil permite. A versão pública do GitHub Pages permanece fictícia.

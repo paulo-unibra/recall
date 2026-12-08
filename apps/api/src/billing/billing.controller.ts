@@ -36,7 +36,7 @@ export class BillingController {
     if (typeof planId !== 'string' || planId.length > 50) throw new BadRequestException('Plano inválido.');
     return this.serial(async tx => {
       const plan = await tx.plan.findFirst({ where: { id: planId, active: true } });
-      if (!plan) throw new NotFoundException('Plano indisponível.');
+      if (!plan || plan.monthlyCents === null) throw new NotFoundException('Plano indisponível.');
       const previous = await tx.subscription.findUnique({ where: { organizationId } });
       if (previous?.status === 'ACTIVE') throw new ConflictException('Já existe uma assinatura ativa.');
       const now = new Date();

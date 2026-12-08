@@ -38,10 +38,16 @@ for (const account of accounts) {
 const [a,b] = tokens;
 assert.equal((await request('/billing/asaas/diagnostics')).status,401);
 if(!process.env.ASAAS_SANDBOX_API_KEY) assert.equal((await request('/billing/asaas/diagnostics','GET',undefined,a)).status,503);
-for (const path of ['/admin/overview','/admin/organizations','/admin/users','/admin/lines']) {
+for (const path of ['/admin/overview','/admin/organizations','/admin/users','/admin/lines','/admin/catalog','/admin/sales']) {
   assert.equal((await request(path, 'GET', undefined, a)).status, 403);
   assert.equal((await request(path)).status, 401);
 }
+assert.equal((await request('/admin/catalog/essential', 'PATCH', {}, a)).status, 403);
+const publicCatalog = await request('/catalog/plans', 'GET', undefined, undefined, true);
+assert.equal(publicCatalog.status, 200);
+assert.deepEqual(publicCatalog.data.map(({ id, monthlyCents, maxChips }) => [id, monthlyCents, maxChips]), [
+  ['essential', 1099, 1], ['professional', 2999, 3], ['pro', null, null],
+]);
 assert.equal((await request('/lines')).status, 401);
 const login = await request('/auth/login', 'POST', accounts[0]);
 assert.equal(login.status, 200);

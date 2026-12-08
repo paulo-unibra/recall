@@ -70,9 +70,12 @@ enum InvoiceStatus {
 model Plan {
   id String @id
   name String
-  monthlyCents Int
+  monthlyCents Int?
   description String
   active Boolean @default(true)
+  published Boolean @default(false)
+  maxChips Int?
+  displayOrder Int?
   subscriptions Subscription[]
 }
 model Subscription {

@@ -149,12 +149,48 @@
       <section class="workspace-view" id="admin" aria-labelledby="admin-title" hidden>
         <div class="page-heading">
           <h1 id="admin-title" tabindex="-1">Administração</h1>
-          <p class="muted">Indicadores e cadastros do ambiente de teste.</p>
+          <p class="muted">Configure os planos do site e acompanhe as cobranças de teste.</p>
+          <nav class="admin-links" aria-label="Atalhos administrativos">
+            <a href="#admin-site-plans">Planos do site</a>
+            <a href="#admin-sales">Vendas de teste</a>
+            <a href="#admin-catalog-title">Cadastros</a>
+          </nav>
         </div>
         <div class="metrics" id="metrics"></div>
         <section class="section" aria-labelledby="admin-finance-title">
           <h2 id="admin-finance-title">Financeiro de demonstração</h2>
           <div class="metrics" id="admin-billing"></div>
+        </section>
+        <section class="section" id="admin-site-plans" aria-labelledby="admin-site-plans-title">
+          <h2 id="admin-site-plans-title">Planos do site</h2>
+          <div class="catalog-editor" id="admin-plans"></div>
+        </section>
+        <section class="section" id="admin-sales" aria-labelledby="admin-sales-title">
+          <h2 id="admin-sales-title">Vendas de teste</h2>
+          <div class="panel">
+            <div class="panel-heading">
+              <div class="controls">
+                <label for="sales-status">Status</label>
+                <select id="sales-status">
+                  <option value="">Todos</option>
+                  <option value="PENDING">Pendente</option>
+                  <option value="PAID_DEMO">Pago em teste</option>
+                  <option value="CANCELED">Cancelado</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-scroll" tabindex="0" aria-label="Tabela de vendas de teste">
+              <table>
+                <thead><tr><th scope="col">Data</th><th scope="col">Conta</th><th scope="col">Plano</th><th scope="col">Valor</th><th scope="col">Status</th></tr></thead>
+                <tbody id="sales-rows"></tbody>
+              </table>
+            </div>
+            <div class="panel-heading pagination">
+              <button id="sales-prev" type="button" class="button secondary">Anterior</button>
+              <span id="sales-page"></span>
+              <button id="sales-next" type="button" class="button secondary">Próxima</button>
+            </div>
+          </div>
         </section>
         <section class="section" aria-labelledby="admin-catalog-title">
           <h2 id="admin-catalog-title">Cadastros</h2>

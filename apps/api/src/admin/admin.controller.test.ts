@@ -9,9 +9,31 @@ test('customers cannot query any administrative endpoint', async () => {
   const auth = { authenticate: async () => ({ platformRole: 'CUSTOMER' }) };
   const db = new Proxy({}, { get() { throw new Error('database must not be called'); } });
   const admin = new AdminController(db as unknown as Database, auth as unknown as AuthService);
-  for (const call of [() => admin.overview('token'), () => admin.organizations('token'), () => admin.users('token'), () => admin.lines('token')]) {
+  for (const call of [
+    () => admin.overview('token'), () => admin.organizations('token'), () => admin.users('token'), () => admin.lines('token'),
+    () => admin.catalog('token'), () => admin.updatePlan('token', 'essential'), () => admin.sales('token'),
+  ]) {
     await assert.rejects(call, /Acesso administrativo restrito/);
   }
+});
+
+test('catalog edits update the amount and visibility together without editing previous invoices', async () => {
+  const auth = { authenticate: async () => ({ platformRole: 'ADMIN' }) };
+  const updates: unknown[] = [];
+  const db = {
+    plan: {
+      findFirst: async () => ({ monthlyCents: 1099 }),
+      update: async (query: unknown) => { updates.push(query); return query; },
+    },
+  };
+  const admin = new AdminController(db as unknown as Database, auth as unknown as AuthService);
+  const input = {
+    name: 'Pessoa física', description: 'Consulte os SMS de um chip.', monthlyCents: 1299, maxChips: 1, published: false,
+  };
+  await assert.rejects(admin.updatePlan('token', 'essential', { ...input, monthlyCents: 1299.5 }), /mensalidade/);
+  await assert.rejects(admin.updatePlan('token', 'essential', { ...input, maxChips: 0 }), /limite/);
+  await admin.updatePlan('token', 'essential', input);
+  assert.deepEqual(updates, [{ where: { id: 'essential' }, data: { ...input, active: false } }]);
 });
 test('admin list explicitly excludes passwords, tokens and message bodies', async () => {
   const auth = { authenticate: async () => ({ platformRole: 'ADMIN' }) };
