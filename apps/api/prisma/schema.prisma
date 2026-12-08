@@ -104,6 +104,17 @@ model Invoice {
   asaasMethod String?
   asaasCustomerId String?
   asaasInvoiceUrl String?
+  asaasRevision Int @default(0)
   @@index([organizationId, createdAt])
   @@index([subscriptionId])
+}
+
+model AsaasWebhookEvent {
+  id            String    @id
+  paymentId     String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  processedAt   DateTime?
+
+  @@index([processedAt, nextAttemptAt])
 }

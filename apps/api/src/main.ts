@@ -5,17 +5,21 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import { diagnoseSandbox, sandboxConfig } from './billing/asaas';
+import { ASAAS_WEBHOOK_ROUTE } from './billing/asaas-webhook.controller';
 import { AppModule } from './app.module';
+import { serverConfig } from './server-config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
+  const { host, requiresPreviewKey, minimumPasswordLength } = serverConfig();
   const assets: Record<string, { file: string; type: string }> = {
     '/app': { file: 'index.html', type: 'text/html; charset=utf-8' },
     '/app/': { file: 'index.html', type: 'text/html; charset=utf-8' },
     '/app/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' },
     '/app/client.js': { file: 'client.js', type: 'text/javascript; charset=utf-8' },
+    '/app/manrope.woff2': { file: '../../../docs/assets/manrope-latin.woff2', type: 'font/woff2' },
   };
   app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const path = req.url?.split('?')[0] || '';
@@ -26,18 +30,27 @@ async function bootstrap() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-    res.end(readFileSync(join(__dirname, '../public', asset.file)));
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    const content = readFileSync(join(__dirname, '../public', asset.file));
+    if (asset.file === 'index.html') {
+      const html = content.toString('utf8')
+        .replace('__PREVIEW_KEY_REQUIRED__', String(requiresPreviewKey))
+        .replaceAll('__MIN_PASSWORD_LENGTH__', String(minimumPasswordLength));
+      res.end(html);
+      return;
+    }
+    res.end(content);
   });
-  const host = process.env.HOST || '127.0.0.1';
-  if (!['127.0.0.1', 'localhost', '::1'].includes(host)) {
+  if (requiresPreviewKey) {
     const key = process.env.PREVIEW_ACCESS_KEY || '';
     if (key.length < 32) throw new Error('PREVIEW_ACCESS_KEY de pelo menos 32 caracteres é obrigatória para a prévia remota.');
     const digest = (value: string) => createHash('sha256').update(value).digest();
     const expected = digest(key);
     app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
       res.setHeader('Cache-Control', 'no-store');
-      if (req.method === 'GET' && req.url?.split('?')[0] === '/api/health') return next();
+      const path = req.url?.split('?')[0];
+      if (req.method === 'GET' && path === '/api/health') return next();
+      if (req.method === 'POST' && path === '/api/' + ASAAS_WEBHOOK_ROUTE) return next();
       const candidate = req.headers['x-preview-key'];
       if (typeof candidate === 'string' && timingSafeEqual(expected, digest(candidate))) return next();
       res.statusCode = 403;

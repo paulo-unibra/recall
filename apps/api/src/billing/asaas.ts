@@ -6,6 +6,14 @@ export function sandboxConfig() {
   const customer = process.env.ASAAS_SANDBOX_CUSTOMER_ID?.trim();
   return key && customer && /^cus_[A-Za-z0-9_-]{1,100}$/.test(customer) ? {key, customer} : null;
 }
+
+export function sandboxWebhookToken() {
+  const token = process.env.ASAAS_SANDBOX_WEBHOOK_TOKEN?.trim();
+  const config = sandboxConfig();
+  if (!config || !token || token.length < 32 || token.length > 255) return null;
+  if (token === config.key || token === process.env.PREVIEW_ACCESS_KEY) return null;
+  return token;
+}
 const log = new Logger('AsaasSandbox');
 export function providerMessage(status: number): string {
   const hints: Record<number,string> = {
@@ -56,11 +64,17 @@ export async function findPayment(reference: string, customer: string) {
 export function createPayment(customer: string, reference: string, method: Method, cents: number, due: Date) {
   return request<SandboxPayment>('payments',{customer,externalReference:reference,billingType:method,value:cents/100,dueDate:due.toISOString().slice(0,10),description:'Recall - cobrança de teste Sandbox',postalService:false});
 }
-export function readPayment(id:string) { return request<SandboxPayment>('payments/'+encodeURIComponent(id)); }
+export const sandboxPaymentId = /^pay_[A-Za-z0-9_-]{1,100}$/;
+
+export async function readPayment(id: string) {
+  const payment = await request<SandboxPayment>('payments/' + encodeURIComponent(id));
+  if (payment?.id !== id) throw new BadGatewayException('Asaas Sandbox: identificador da cobrança divergente.');
+  return payment;
+}
 export function safeInvoiceUrl(raw: unknown): string|null {
   if(typeof raw!=='string')return null;
   try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['sandbox.asaas.com','sandbox.asaas.com.br'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 export function validatePayment(p:SandboxPayment, invoice:{id:string;amountCents:number;asaasPaymentId:string|null;asaasCustomerId:string|null}) {
-  if(typeof p?.id!=='string'||!/^pay_[A-Za-z0-9_-]{1,100}$/.test(p.id)||p.externalReference!=='recall-'+invoice.id||p.customer!==invoice.asaasCustomerId||!Number.isFinite(p.value)||Math.round(p.value*100)!==invoice.amountCents||(invoice.asaasPaymentId&&invoice.asaasPaymentId!==p.id)||typeof p.status!=='string')throw new ConflictException('Cobrança divergente: conciliação manual necessária.');
+  if(typeof p?.id!=='string'||!sandboxPaymentId.test(p.id)||p.externalReference!=='recall-'+invoice.id||p.customer!==invoice.asaasCustomerId||!Number.isFinite(p.value)||Math.round(p.value*100)!==invoice.amountCents||(invoice.asaasPaymentId&&invoice.asaasPaymentId!==p.id)||typeof p.status!=='string')throw new ConflictException('Cobrança divergente: conciliação manual necessária.');
 }

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Prisma, PlatformRole } from '@prisma/client';
 import { Database } from '../database';
+import { serverConfig } from '../server-config';
 import { hashPassword, verifyPassword, newToken, tokenHash } from './crypto';
 
 export type Account = { userId: string; organizationId: string; email: string; organizationName: string; platformRole: PlatformRole };
@@ -8,12 +9,16 @@ export type Credentials = { email?: unknown; password?: unknown; organizationNam
 
 @Injectable()
 export class AuthService {
+  private readonly minimumPasswordLength = serverConfig().minimumPasswordLength;
+
   constructor(@Inject(Database) private readonly db: Database) {}
   private credentials(body: Credentials | undefined) {
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 128)
-      throw new BadRequestException('Informe e-mail válido e senha de 12 a 128 caracteres.');
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        password.length < this.minimumPasswordLength || password.length > 128) {
+      throw new BadRequestException(`Informe e-mail válido e senha de ${this.minimumPasswordLength} a 128 caracteres.`);
+    }
     return { email, password };
   }
   async register(body: Credentials | undefined) {

@@ -1,17 +1,179 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Recall | Painel privado</title><link rel="stylesheet" href="/app/style.css"><script defer src="/app/client.js"></script></head>
-<body><main><header><a class="brand" href="/app">recall<span>.</span></a><span class="tag">Prévia privada</span><a href="https://paulo-unibra.github.io/recall/">Site demonstrativo</a></header>
-<section class="hero"><p class="eyebrow">TELEFONIA DIGITAL</p><h1>Seu painel de testes.</h1><p>Gerencie linhas e mensagens simuladas com armazenamento no banco on-line.</p></section>
-<p class="notice">Use somente contas e dados fictícios. A chave de acesso do ambiente é exclusiva dos responsáveis pelo teste, não de clientes. Nenhum SMS ou número real é contratado.</p>
-<p id="status" role="status" aria-live="polite"></p>
-<section id="auth" class="panel"><h2 id="auth-title">Entrar no Recall</h2><form id="auth-form">
-<label for="key">Chave privada da prévia (PREVIEW_ACCESS_KEY)</label><input id="key" type="password" autocomplete="off" minlength="32" maxlength="256" required>
-<label for="email">E-mail fictício</label><input id="email" type="email" autocomplete="off" maxlength="254" placeholder="teste@example.test" required>
-<div id="org-wrap" hidden><label for="org">Nome da empresa fictícia</label><input id="org" maxlength="100" minlength="2" autocomplete="off"></div>
-<label for="password">Senha de teste (12 a 128 caracteres)</label><input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
-<div class="controls"><button id="submit" type="submit">Entrar</button><button id="switch" class="secondary" type="button">Criar conta de teste</button></div></form></section>
-<section id="dashboard" hidden><header><h2 id="account"></h2><div class="controls"><button id="billing-open" type="button">Financeiro</button><button id="admin-open" hidden type="button">Administração</button><button id="logout" type="button" class="secondary">Sair</button></div></header>
-<div class="columns"><article><h2>Minhas linhas</h2><p id="count" class="muted"></p><label for="ddd">DDD</label><div class="controls"><select id="ddd"></select><button id="create" type="button">Criar linha demo</button></div><div id="lines" class="list"></div></article>
-<article><h2>Caixa de entrada</h2><p id="selected" class="muted"></p><button id="simulate" type="button" disabled>Simular SMS recebido</button><div id="messages" class="list" aria-live="polite"></div></article></div>
-<article id="billing" hidden><h2>Financeiro · Simulação</h2><p class="notice">Valores ilustrativos. Não há cobrança real, renovação automática, saldo utilizável ou contratação de serviços de telefonia.</p><p id="asaas-status" class="muted"></p><div class="controls"><button id="asaas-diagnose" type="button" class="secondary">Testar conexão Asaas</button><span id="asaas-diagnostic-result" role="status"></span></div><div id="billing-summary" class="stats"></div><h3>Planos disponíveis</h3><div id="billing-plans" class="stats"></div><div class="controls"><button id="billing-cancel" type="button" class="secondary">Cancelar assinatura demo</button></div><h3>Histórico de cobranças</h3><div id="billing-invoices" class="list"></div></article><article id="admin" hidden><h2>Visão administrativa</h2><p class="muted">Indicadores do banco, somente leitura.</p><div id="metrics" class="stats"></div><h3>Financeiro demonstrativo</h3><div id="admin-billing" class="stats"></div><div class="controls"><button data-section="organizations">Empresas</button><button data-section="users">Usuários</button><button data-section="lines">Linhas</button></div><div class="table-scroll"><table><thead><tr id="admin-head"></tr></thead><tbody id="admin-rows"></tbody></table></div><div class="controls"><button id="prev">Anterior</button><span id="page"></span><button id="next">Próxima</button></div></article></section>
-<footer>Recall · Ambiente privado de homologação · Sem telefonia real</footer></main></body></html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#101d39">
+  <title>Recall — Seu painel</title>
+  <link rel="stylesheet" href="/app/style.css">
+  <script src="/app/client.js" defer></script>
+</head>
+<body data-preview-key-required="__PREVIEW_KEY_REQUIRED__">
+  <main class="auth-layout" id="auth">
+    <section class="auth-story" aria-labelledby="story-title">
+      <a class="brand brand-light" href="https://paulo-unibra.github.io/recall/" aria-label="Recall, página inicial">recall<span>.</span></a>
+      <div class="story-content">
+        <h2 id="story-title">Seus chips e SMS <span>em um só painel.</span></h2>
+        <p>Acompanhe suas linhas e consulte as mensagens recebidas em cada uma delas.</p>
+        <div class="story-preview" aria-hidden="true">
+          <div class="preview-header">
+            <div class="preview-icon icon icon-sim"></div>
+            <div><strong>Minha linha</strong><small>DDD 81 · DEMO-81-001</small></div>
+            <span class="pill">Demonstração</span>
+          </div>
+          <div class="preview-message">
+            <span class="icon icon-mail"></span>
+            <div><strong>Caixa de entrada</strong><p>Os SMS da linha selecionada aparecem aqui.</p></div>
+          </div>
+        </div>
+      </div>
+      <a class="story-link" href="https://paulo-unibra.github.io/recall/">Conheça o Recall <span class="arrow" aria-hidden="true"></span></a>
+    </section>
+
+    <section class="auth-pane" aria-labelledby="auth-title">
+      <div class="auth-content">
+        <a class="brand brand-mobile" href="https://paulo-unibra.github.io/recall/" aria-label="Recall, página inicial">recall<span>.</span></a>
+        <h1 id="auth-title">Entrar no Recall</h1>
+        <p id="auth-description" class="muted">Acesse seu painel de chips e SMS.</p>
+        <p class="notification" id="auth-status" role="alert" hidden></p>
+        <form id="auth-form">
+          <div class="field" id="key-wrap" hidden>
+            <label for="key">Chave privada da prévia</label>
+            <input id="key" type="password" autocomplete="off" minlength="32" maxlength="256" disabled>
+          </div>
+          <div class="field" id="org-wrap" hidden>
+            <label for="org">Seu nome ou empresa</label>
+            <input id="org" minlength="2" maxlength="100" autocomplete="organization" disabled>
+          </div>
+          <div class="field">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" autocomplete="username" maxlength="254" placeholder="voce@exemplo.com" required>
+          </div>
+          <div class="field">
+            <label for="password">Senha</label>
+            <div class="password-field">
+              <input id="password" type="password" autocomplete="current-password" minlength="__MIN_PASSWORD_LENGTH__" maxlength="128" aria-describedby="password-help" required>
+              <button class="password-toggle" id="password-toggle" type="button" aria-controls="password">Mostrar</button>
+            </div>
+            <small class="muted" id="password-help" hidden>Mínimo de __MIN_PASSWORD_LENGTH__ caracteres.</small>
+          </div>
+          <button id="submit" class="button primary auth-submit" type="submit">Entrar</button>
+        </form>
+        <p class="auth-switch"><span id="switch-prompt">Ainda não tem conta?</span> <button id="switch" class="text-button" type="button">Criar conta de teste</button></p>
+        <p class="auth-note">Ambiente de teste. Use dados fictícios.</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="app-layout" id="dashboard" hidden>
+    <aside class="sidebar">
+      <a class="brand brand-light" id="dashboard-home" href="#chips" aria-label="Recall, início do painel">recall<span>.</span></a>
+      <nav aria-label="Painel" class="app-nav">
+        <button id="chips-open" type="button" data-view="chips" aria-controls="chips" aria-current="page"><span class="icon icon-sim" aria-hidden="true"></span>Chips e SMS</button>
+        <button id="billing-open" type="button" data-view="billing" aria-controls="billing"><span class="icon icon-bill" aria-hidden="true"></span>Planos e cobranças</button>
+        <button id="admin-open" type="button" data-view="admin" aria-controls="admin" hidden><span class="icon icon-grid" aria-hidden="true"></span>Administração</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <a href="https://wa.me/5581996298356?text=Ol%C3%A1%21%20Preciso%20de%20ajuda%20com%20o%20Recall." target="_blank" rel="noopener noreferrer">Ajuda no WhatsApp</a>
+        <button id="logout" type="button">Sair</button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="workspace-top">
+        <span class="pill test-environment"><span aria-hidden="true"></span>Ambiente de teste</span>
+        <div class="account">
+          <span class="avatar" id="avatar" aria-hidden="true"></span>
+          <div><strong id="account"></strong><span class="muted" id="account-email"></span></div>
+        </div>
+      </header>
+      <p class="notification" id="status" role="status" hidden></p>
+
+      <section class="workspace-view" id="chips" aria-labelledby="chips-title">
+        <div class="page-heading">
+          <h1 id="chips-title" tabindex="-1">Meus chips e SMS</h1>
+          <p class="muted">Selecione um chip de teste para acompanhar as mensagens da linha.</p>
+        </div>
+        <div class="inbox-layout">
+          <section class="panel chips-panel" aria-labelledby="lines-title">
+            <div class="panel-heading"><h2 id="lines-title">Meus chips</h2><span class="pill" id="count">0 chips</span></div>
+            <div class="panel-body">
+              <div class="lines" id="lines"></div>
+              <div class="create-line">
+                <label for="ddd">DDD do chip de teste</label>
+                <div class="controls">
+                  <select id="ddd"></select>
+                  <button id="create" class="button primary" type="button">Adicionar chip</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="panel inbox-panel" aria-labelledby="inbox-title" id="inbox">
+            <div class="panel-heading inbox-heading">
+              <div><h2 id="inbox-title">Caixa de SMS</h2><p class="muted" id="selected">Selecione um chip</p></div>
+              <button id="simulate" class="button secondary" type="button" disabled>Simular SMS</button>
+            </div>
+            <div class="panel-body message-list" id="messages" aria-live="polite"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="workspace-view" id="billing" aria-labelledby="billing-title" hidden>
+        <div class="page-heading">
+          <h1 id="billing-title" tabindex="-1">Planos e cobranças</h1>
+          <p class="muted">Experimente uma assinatura e acompanhe as cobranças de demonstração.</p>
+        </div>
+        <div class="metrics" id="billing-summary"></div>
+        <section class="section" aria-labelledby="plans-title">
+          <h2 id="plans-title">Planos disponíveis</h2>
+          <div class="billing-plans" id="billing-plans"></div>
+          <button class="button secondary cancel-button" id="billing-cancel" type="button" hidden>Cancelar assinatura de teste</button>
+        </section>
+        <section class="section" aria-labelledby="invoices-title">
+          <h2 id="invoices-title">Histórico de cobranças</h2>
+          <div class="panel" id="billing-invoices"></div>
+        </section>
+        <details class="panel sandbox">
+          <summary>Conexão com o Asaas Sandbox</summary>
+          <div class="panel-body">
+            <p class="muted" id="asaas-status"></p>
+            <div class="controls">
+              <button id="asaas-diagnose" class="button secondary" type="button">Testar conexão</button>
+              <span id="asaas-diagnostic-result" role="status"></span>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section class="workspace-view" id="admin" aria-labelledby="admin-title" hidden>
+        <div class="page-heading">
+          <h1 id="admin-title" tabindex="-1">Administração</h1>
+          <p class="muted">Indicadores e cadastros do ambiente de teste.</p>
+        </div>
+        <div class="metrics" id="metrics"></div>
+        <section class="section" aria-labelledby="admin-finance-title">
+          <h2 id="admin-finance-title">Financeiro de demonstração</h2>
+          <div class="metrics" id="admin-billing"></div>
+        </section>
+        <section class="section" aria-labelledby="admin-catalog-title">
+          <h2 id="admin-catalog-title">Cadastros</h2>
+          <div class="panel">
+            <div class="panel-heading admin-tabs" role="group" aria-label="Exibir cadastros">
+              <button class="button secondary" data-section="organizations" type="button" aria-pressed="true">Contas</button>
+              <button class="button secondary" data-section="users" type="button" aria-pressed="false">Usuários</button>
+              <button class="button secondary" data-section="lines" type="button" aria-pressed="false">Chips</button>
+            </div>
+            <div class="table-scroll" tabindex="0" aria-label="Tabela de cadastros"><table><thead><tr id="admin-head"></tr></thead><tbody id="admin-rows"></tbody></table></div>
+            <div class="panel-heading pagination">
+              <button class="button secondary" id="prev" type="button">Anterior</button>
+              <span id="page"></span>
+              <button class="button secondary" id="next" type="button">Próxima</button>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

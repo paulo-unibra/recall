@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Controller, ForbiddenException, Get, Headers, Inject, NotFoundException, Param, Post, Body, ServiceUnavailableException } from '@nestjs/common';
-import { diagnoseSandbox, createPayment, findPayment, readPayment, safeInvoiceUrl, sandboxConfig, validatePayment, Method, SandboxPayment } from './asaas';
-import { Prisma, Invoice } from '@prisma/client';
+import { diagnoseSandbox, createPayment, findPayment, readPayment, sandboxConfig, Method, SandboxPayment } from './asaas';
+import { saveSandboxPayment } from './asaas-reconciliation';
+import { Prisma } from '@prisma/client';
 import { Database } from '../database';
 import { AuthService } from '../auth/auth.service';
 
@@ -82,7 +83,7 @@ export class BillingController {
       if(!current)throw new NotFoundException('Cobrança não encontrada.');
       if(current.status!=='PENDING'||current.asaasAttempted)throw new ConflictException('Cobrança já processada ou em conciliação.');
       if(current.dueAt.toISOString().slice(0,10)<new Date().toISOString().slice(0,10))throw new ConflictException('Cobrança vencida.');
-      return tx.invoice.update({where:{id},data:{asaasAttempted:true,asaasStatus:'CREATING',asaasMethod:method,asaasCustomerId:config.customer}});
+      return tx.invoice.update({where:{id},data:{asaasAttempted:true,asaasStatus:'CREATING',asaasMethod:method,asaasCustomerId:config.customer,asaasRevision:{increment:1}}});
     });
     const reference='recall-'+id;
     // Reserve before the external call. Never repeat a POST automatically after an ambiguous failure.
@@ -92,12 +93,12 @@ export class BillingController {
       // No POST was sent by this invocation; permit another lookup for a new reservation.
       // A conflict (multiple matches) remains locked for manual reconciliation.
       if(error instanceof Error && 'getStatus' in error && (error as {getStatus:()=>number}).getStatus()===502) {
-        await this.db.invoice.updateMany({where:{id,organizationId,asaasStatus:'CREATING',asaasPaymentId:null},data:{asaasAttempted:false,asaasStatus:null,asaasMethod:null,asaasCustomerId:null}});
+        await this.db.invoice.updateMany({where:{id,organizationId,asaasRevision:invoice.asaasRevision,asaasStatus:'CREATING',asaasPaymentId:null},data:{asaasAttempted:false,asaasStatus:null,asaasMethod:null,asaasCustomerId:null,asaasRevision:{increment:1}}});
       }
       throw error;
     }
     const payment=existing||await createPayment(config.customer,reference,method as Method,invoice.amountCents,invoice.dueAt);
-    return this.saveSandbox(invoice,payment);
+    return this.serial(tx => saveSandboxPayment(tx, invoice, payment));
   }
   @Post('invoices/:id/asaas-sync')
   async syncSandbox(@Headers('authorization') header:string|undefined,@Param('id') id:string) {
@@ -107,19 +108,7 @@ export class BillingController {
     if(!invoice.asaasAttempted||!invoice.asaasCustomerId)throw new ConflictException('Nenhuma tentativa Sandbox.');
     const p=invoice.asaasPaymentId?await readPayment(invoice.asaasPaymentId):await findPayment('recall-'+id,invoice.asaasCustomerId);
     if(!p)throw new ConflictException('Cobrança ainda não localizada. Não recrie sem conferir no Asaas.');
-    return this.saveSandbox(invoice,p);
-  }
-  private async saveSandbox(invoice:Invoice,p:SandboxPayment) {
-    validatePayment(p,invoice);
-    const paid=p.status==='RECEIVED'||p.status==='RECEIVED_IN_CASH';
-    const canceled=p.deleted===true||p.status==='REFUNDED';
-    return this.serial(async tx=>{
-      const latest=await tx.invoice.findUniqueOrThrow({where:{id:invoice.id}});
-      validatePayment(p,latest);
-      // Prevent an older concurrent response from overwriting a newer reconciliation.
-      if(latest.asaasStatus!==invoice.asaasStatus||latest.asaasPaymentId!==invoice.asaasPaymentId)throw new ConflictException('Atualize o status novamente.');
-      return tx.invoice.update({where:{id:invoice.id},data:{asaasPaymentId:p.id,asaasStatus:p.deleted?'DELETED':p.status,asaasInvoiceUrl:safeInvoiceUrl(p.invoiceUrl),status:canceled?'CANCELED':paid?'PAID_DEMO':'PENDING',paidAt:paid?(latest.paidAt||new Date()):null}});
-    });
+    return this.serial(tx => saveSandboxPayment(tx, invoice, p));
   }
   @Get('admin/summary')
   async adminSummary(@Headers('authorization') header?: string) {

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Invoice, Prisma } from '@prisma/client';
 import { diagnoseSandbox, providerMessage, safeInvoiceUrl, validatePayment } from './asaas';
+import { saveSandboxPayment } from './asaas-reconciliation';
 test('provider diagnostic checks customer on fixed Sandbox origin and never returns private data', async () => {
  const previousKey=process.env.ASAAS_SANDBOX_API_KEY, previousCustomer=process.env.ASAAS_SANDBOX_CUSTOMER_ID, original=globalThis.fetch;
  try {
@@ -21,4 +23,27 @@ test('reconciliation verifies identity, amount and sandbox-only URL',()=>{
  assert.equal(safeInvoiceUrl('https://api.asaas.com/a'),null);
  assert.equal(safeInvoiceUrl('https://sandbox.asaas.com.evil.example/a'),null);
  assert.equal(safeInvoiceUrl('https://sandbox.asaas.com/i/abc'),'https://sandbox.asaas.com/i/abc');
+});
+
+test('an older reconciliation cannot overwrite a newer invoice revision', async () => {
+  const invoice = {
+    id: 'invoice-test',
+    amountCents: 2990,
+    asaasAttempted: true,
+    asaasRevision: 3,
+    asaasCustomerId: 'cus_test123',
+    asaasPaymentId: 'pay_test',
+    asaasStatus: 'PENDING',
+  } as Invoice;
+  const tx = {
+    invoice: {
+      findUniqueOrThrow: async () => ({ ...invoice, asaasRevision: 4 }),
+      update: async () => assert.fail('A revisão antiga não pode gravar a cobrança.'),
+    },
+  } as unknown as Prisma.TransactionClient;
+  const payment = {
+    id: 'pay_test', customer: 'cus_test123', externalReference: 'recall-invoice-test',
+    value: 29.9, status: 'RECEIVED', billingType: 'PIX',
+  };
+  await assert.rejects(saveSandboxPayment(tx, invoice, payment), /Atualize o status novamente/);
 });

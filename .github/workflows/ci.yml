@@ -49,3 +49,4 @@ jobs:
             sleep 1
           done
           node scripts/smoke.mjs
+      - run: node scripts/asaas-webhook-smoke.mjs

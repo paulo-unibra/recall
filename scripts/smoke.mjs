@@ -12,13 +12,22 @@ async function request(path, method = 'GET', body, token, omitKey = false) {
 assert.equal((await request('/health')).status, 200);
 const panel = await fetch(new URL('/app', base));
 assert.equal(panel.status, 200);
-assert.match(await panel.text(), /Chave privada da prévia/);
+const panelHtml = await panel.text();
+assert.match(panelHtml, /Chave privada da prévia/);
+assert.ok(panelHtml.includes('data-preview-key-required="' + Boolean(key) + '"'));
+assert.ok(panelHtml.includes('id="password" type="password" autocomplete="current-password" minlength="' + (key ? 12 : 6) + '"'));
 assert.match(panel.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
 const script = await fetch(new URL('/app/client.js',base));
 assert.equal(script.status,200);
 assert.match(await script.text(), /X-Preview-Key/);
 if (key) assert.equal((await request('/lines', 'GET', undefined, undefined, true)).status, 403);
-const password = 'demo-only-password-123';
+if (!process.env.ASAAS_SANDBOX_WEBHOOK_TOKEN) {
+  assert.equal((await request('/webhooks/asaas', 'POST', {}, undefined, true)).status, 503);
+}
+if (key) assert.equal((await request('/webhooks/asaas', 'GET', undefined, undefined, true)).status, 403);
+const rejectedPassword = { email: 'short-' + randomUUID() + '@example.test', organizationName: 'Demo', password: key ? 'demo42' : 'demo4' };
+assert.equal((await request('/auth/register', 'POST', rejectedPassword)).status, 400);
+const password = key ? 'demo-only-password-123' : 'demo42';
 const accounts = ['a','b'].map(name => ({ email: name+'-'+randomUUID()+'@example.test', organizationName: 'Demo '+name, password }));
 const tokens = [];
 for (const account of accounts) {
@@ -47,10 +56,11 @@ assert.equal((await request('/lines/'+id+'/demo-sms', 'POST', undefined, a)).sta
 assert.equal((await request('/lines/'+id+'/messages', 'GET', undefined, a)).data.length, 1);
 const plans = await request('/billing/plans','GET',undefined,a);
 assert.equal(plans.status,200);
-assert.equal(plans.data.length,3);
+assert.deepEqual(plans.data.map(({ id, monthlyCents }) => [id, monthlyCents]), [['essential', 1099], ['professional', 2999]]);
+assert.equal((await request('/billing/subscribe','POST',{planId:'business'},a)).status,404);
 const subscribed = await request('/billing/subscribe','POST',{planId:'essential',amountCents:1},a);
 assert.equal(subscribed.status,201);
-assert.equal(subscribed.data.invoice.amountCents,2990);
+assert.equal(subscribed.data.invoice.amountCents,1099);
 assert.equal((await request('/billing/subscribe','POST',{planId:'essential'},a)).status,409);
 const invoiceId=subscribed.data.invoice.id;
 assert.equal((await request('/billing/invoices/'+invoiceId+'/asaas-sync','POST',undefined,b)).status,404);
@@ -61,9 +71,11 @@ assert.equal((await request('/billing/overview','GET',undefined,b)).data.invoice
 assert.equal((await request('/billing/admin/summary','GET',undefined,a)).status,403);
 assert.equal((await request('/billing/invoices/'+invoiceId+'/demo-pay','POST',undefined,a)).data.status,'PAID_DEMO');
 assert.equal((await request('/billing/invoices/'+invoiceId+'/demo-pay','POST',undefined,a)).data.status,'PAID_DEMO');
-assert.equal((await request('/billing/overview','GET',undefined,a)).data.paidDemoCents,2990);
+assert.equal((await request('/billing/overview','GET',undefined,a)).data.paidDemoCents,1099);
 assert.equal((await request('/billing/cancel','POST',undefined,a)).status,201);
-assert.equal((await request('/billing/subscribe','POST',{planId:'professional'},a)).status,201);
+const companySubscription = await request('/billing/subscribe','POST',{planId:'professional'},a);
+assert.equal(companySubscription.status,201);
+assert.equal(companySubscription.data.invoice.amountCents,2999);
 assert.equal((await request('/billing/cancel','POST',undefined,a)).status,201);
 assert.equal((await request('/billing/overview','GET',undefined,a)).data.pendingCents,0);
 assert.equal((await request('/auth/logout', 'POST', undefined, a)).status, 200);

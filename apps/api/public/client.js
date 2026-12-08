@@ -1,55 +1,518 @@
 'use strict';
-const $=id=>document.getElementById(id);
-let key='',token='',account=null,register=false,busy=false,lines=[],selected='',adminTab='organizations',adminPage=1;
-const status=s=>{$('status').textContent=s;};
-const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
-async function api(path,method='GET',body){
- const headers={'X-Preview-Key':key};if(token)headers.Authorization='Bearer '+token;if(body!==undefined)headers['Content-Type']='application/json';
- const res=await fetch('/api/'+path,{method,headers,cache:'no-store',credentials:'omit',...(body===undefined?{}:{body:JSON.stringify(body)})});
- if(!res.ok){const err=new Error(res.status===401?'Credenciais ou sessão inválida.':res.status===403?'Acesso negado. Confira a chave e as permissões.':res.status===409?'Operação em conflito. Atualize os dados e tente novamente.':'Operação indisponível (HTTP '+res.status+').');err.code=res.status;if(path.startsWith('billing/')){try{const data=await res.json();if(typeof data.message==='string'&&data.message.length<=250&&res.status>=400&&res.status<600)err.message=data.message;}catch{}}throw err;}
- return res.json();
-}
-function lock(value){busy=value;document.querySelectorAll('button').forEach(b=>b.disabled=value);if(!value){$('simulate').disabled=!selected;$('create').disabled=!$('ddd').options.length;$('prev').disabled=adminPage===1;$('next').disabled=$('admin-rows').children.length<25||adminPage>=1000;$('billing-cancel').disabled=!billingActive;document.querySelectorAll('[data-subscribe]').forEach(b=>b.disabled=billingActive);}}
-async function run(fn){if(busy)return;lock(true);status('');try{await fn();}catch(e){status(e.message||'Falha de conexão.');}finally{lock(false);}}
-function clear(){key='';token='';account=null;lines=[];selected='';$('key').value='';$('password').value='';$('email').value='';$('org').value='';$('dashboard').hidden=true;$('admin').hidden=true;$('billing').hidden=true;$('asaas-diagnostic-result').textContent='';$('admin-open').hidden=true;$('auth').hidden=false;for(const id of ['lines','messages','metrics','admin-head','admin-rows','billing-summary','billing-plans','billing-invoices','admin-billing'])$(id).replaceChildren();}
-$('switch').addEventListener('click',()=>{register=!register;$('org-wrap').hidden=!register;$('org').required=register;$('password').autocomplete=register?'new-password':'current-password';$('auth-title').textContent=register?'Criar conta de teste':'Entrar no Recall';$('submit').textContent=register?'Cadastrar':'Entrar';$('switch').textContent=register?'Já tenho conta':'Criar conta de teste';});
-$('auth-form').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
- key=$('key').value;const body={email:$('email').value,password:$('password').value,organizationName:$('org').value};
- try{const session=await api('auth/'+(register?'register':'login'),'POST',body);token=session.token;account=await api('auth/me');
- const [codes,initial]=await Promise.all([api('area-codes'),api('lines')]);lines=initial;$('ddd').replaceChildren(...codes.map(c=>node('option',c)));if(codes.includes('81'))$('ddd').value='81';
- $('account').textContent=account.organizationName;$('admin-open').hidden=account.platformRole!=='ADMIN';$('auth').hidden=true;$('dashboard').hidden=false;selected=lines[0]?.id||'';renderLines();await renderMessages();
- }catch(e){clear();throw e;}finally{$('key').value='';$('password').value='';}
- });});
-function renderLines(){ $('count').textContent=lines.length+' linha(s) de demonstração';$('lines').replaceChildren(...lines.map(l=>{const b=node('button',l.displayName,'line');b.type='button';b.setAttribute('aria-pressed',String(l.id===selected));b.addEventListener('click',()=>run(async()=>{selected=l.id;renderLines();await renderMessages();}));return b;}));}
-async function renderMessages(){const line=lines.find(l=>l.id===selected);$('selected').textContent=line?line.displayName:'Crie uma linha para começar.';$('messages').replaceChildren();if(!line)return;const list=await api('lines/'+encodeURIComponent(line.id)+'/messages');if(!list.length)$('messages').append(node('p','Nenhuma mensagem recebida.','muted'));for(const m of list){const el=node('div','','message');el.append(node('strong',m.sender),node('small',new Date(m.receivedAt).toLocaleString('pt-BR')),node('p',m.body));$('messages').append(el);}}
-$('create').addEventListener('click',()=>run(async()=>{const l=await api('lines','POST',{areaCode:$('ddd').value});lines.unshift(l);selected=l.id;renderLines();await renderMessages();}));
-$('simulate').addEventListener('click',()=>run(async()=>{await api('lines/'+encodeURIComponent(selected)+'/demo-sms','POST');await renderMessages();}));
-$('logout').addEventListener('click',()=>run(async()=>{try{await api('auth/logout','POST');}finally{clear();}}));
-async function adminLoad(){const [stats,list,billing]=await Promise.all([api('admin/overview'),api('admin/'+adminTab+'?page='+adminPage),api('billing/admin/summary')]);$('admin-billing').replaceChildren(metric('Assinaturas demo',billing.activeSubscriptions),metric('Cobranças abertas demo',brl(billing.totals.find(t=>t.status==='PENDING')?._sum.amountCents||0)),metric('Pagamentos demo',brl(billing.totals.find(t=>t.status==='PAID_DEMO')?._sum.amountCents||0)));$('metrics').replaceChildren(...[['Empresas',stats.organizations],['Usuários',stats.users],['Linhas',stats.lines],['SMS',stats.messages],['Sessões',stats.activeSessions]].map(([label,v])=>{const d=node('div',label,'metric');d.append(node('strong',String(v)));return d;}));const headers=adminTab==='organizations'?['Empresa','Usuários','Linhas']:adminTab==='users'?['E-mail','Empresa','Perfil']:['Linha','Empresa','DDD','SMS'];$('admin-head').replaceChildren(...headers.map(v=>node('th',v)));$('admin-rows').replaceChildren(...list.map(r=>{const cells=adminTab==='organizations'?[r.name,r._count.users,r._count.lines]:adminTab==='users'?[r.email,r.organization.name,r.platformRole]:[r.displayName,r.organization.name,r.areaCode,r._count.messages];const tr=node('tr','');tr.append(...cells.map(v=>node('td',String(v))));return tr;}));$('page').textContent='Página '+adminPage;$('admin').hidden=false;}
-$('admin-open').addEventListener('click',()=>run(async()=>{if(!$('admin').hidden){$('admin').hidden=true;return;}await adminLoad();}));document.querySelectorAll('[data-section]').forEach(b=>b.addEventListener('click',()=>run(async()=>{adminTab=b.dataset.section;adminPage=1;await adminLoad();})));$('prev').addEventListener('click',()=>run(async()=>{if(adminPage>1){adminPage--;await adminLoad();}}));$('next').addEventListener('click',()=>run(async()=>{if($('admin-rows').children.length===25&&adminPage<1000){adminPage++;await adminLoad();}}));
 
-const brl=cents=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
-function metric(label,value){const el=node('div',label,'metric');el.append(node('strong',String(value)));return el;}
-let billingActive=false;
-async function billingLoad(){
- const [plans,overview]=await Promise.all([api('billing/plans'),api('billing/overview')]);
- billingActive=overview.subscription?.status==='ACTIVE';
- $('billing-summary').replaceChildren(metric('Assinatura',billingActive?overview.subscription.plan.name:'Sem assinatura ativa'),metric('Em aberto (demo)',brl(overview.pendingCents)),metric('Pago (demo)',brl(overview.paidDemoCents)));
- $('billing-plans').replaceChildren(...plans.map(p=>{const el=node('div',p.name,'metric');el.append(node('strong',brl(p.monthlyCents)+'/mês'),node('p',p.description));const b=node('button','Assinar (demo)');b.type='button';b.disabled=billingActive;b.dataset.subscribe='1';b.addEventListener('click',()=>run(async()=>{await api('billing/subscribe','POST',{planId:p.id});await billingLoad();}));el.append(b);return el;}));
- $('billing-invoices').replaceChildren(...overview.invoices.map(i=>{const el=node('div','','message');el.append(node('strong',i.planName+' · '+brl(i.amountCents)),node('small','Vencimento: '+new Date(i.dueAt).toLocaleDateString('pt-BR')),node('p',({PENDING:'Pendente',PAID_DEMO:'Pago (simulado)',CANCELED:'Cancelado'})[i.status]||i.status));if(i.status==='PENDING'&&!i.asaasAttempted){const b=node('button','Simular pagamento');b.type='button';b.addEventListener('click',()=>run(async()=>{await api('billing/invoices/'+encodeURIComponent(i.id)+'/demo-pay','POST');await billingLoad();}));el.append(b);}
- if(i.asaasAttempted){
-  el.append(node('p','Asaas Sandbox: '+(i.asaasStatus||'Em conciliação')),node('small','Referência: recall-'+i.id));if(!i.asaasPaymentId)el.append(node('p','Sem ID remoto confirmado. Consulte o status; não crie uma cobrança duplicada.','muted'));
-  if(i.asaasInvoiceUrl){const a=node('a','Abrir fatura Sandbox');a.href=i.asaasInvoiceUrl;a.target='_blank';a.rel='noopener noreferrer';el.append(a);}
-  const sync=node('button','Consultar status no Asaas');sync.type='button';sync.addEventListener('click',()=>run(async()=>{await api('billing/invoices/'+encodeURIComponent(i.id)+'/asaas-sync','POST');await billingLoad();}));el.append(sync);
- }else if(i.status==='PENDING'&&overview.asaasEnabled){
-  const methods=node('select','');methods.setAttribute('aria-label','Forma de pagamento Sandbox');for(const [v,label] of [['PIX','Pix'],['BOLETO','Boleto'],['UNDEFINED','Escolher na fatura']]){const o=node('option',label);o.value=v;methods.append(o);}
-  const create=node('button','Gerar cobrança Asaas Sandbox');create.type='button';create.addEventListener('click',()=>run(async()=>{try{await api('billing/invoices/'+encodeURIComponent(i.id)+'/asaas','POST',{method:methods.value});}finally{await billingLoad();}}));const controls=node('div','','controls');controls.append(methods,create);el.append(controls);
- }return el;}));
- $('asaas-status').textContent=overview.asaasEnabled?'Asaas Sandbox configurado · somente testes':'Asaas Sandbox aguardando configuração no servidor.';
- if(!overview.invoices.length)$('billing-invoices').append(node('p','Sem cobranças.','muted'));
- $('billing').hidden=false;
-}
-$('billing-open').addEventListener('click',()=>run(async()=>{if(!$('billing').hidden){$('billing').hidden=true;return;}await billingLoad();}));
-$('billing-cancel').addEventListener('click',()=>run(async()=>{if(!window.confirm('Cancelar a assinatura e cobranças pendentes de demonstração?'))return;await api('billing/cancel','POST');await billingLoad();}));
+const $ = id => document.getElementById(id);
+const requiresPreviewKey = document.body.dataset.previewKeyRequired === 'true';
+const keyInput = $('key');
+const passwordInput = $('password');
+const nameInput = $('org');
+const sectionButtons = [...document.querySelectorAll('[data-view]')];
+const adminButtons = [...document.querySelectorAll('[data-section]')];
+const contactPro = 'https://wa.me/5581996298356?text=Ol%C3%A1%21%20Tenho%20interesse%20no%20plano%20Pro%20do%20Recall.';
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const dateOnly = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' });
+const money = cents => brl.format(cents / 100);
 
-$('asaas-diagnose').addEventListener('click',()=>run(async()=>{const result=await api('billing/asaas/diagnostics');$('asaas-diagnostic-result').textContent=result.notificationsDisabled?'Conexão OK: chave e cliente validados; notificações desativadas.':'Conexão OK: cliente encontrado. Desative as notificações antes de gerar cobranças.';}));
+let key = '';
+let token = '';
+let account = null;
+let registering = false;
+let busy = false;
+let lines = [];
+let selected = '';
+let billingActive = false;
+let adminTab = 'organizations';
+let adminPage = 1;
+let adminHasNext = false;
+
+$('key-wrap').hidden = !requiresPreviewKey;
+keyInput.disabled = !requiresPreviewKey;
+keyInput.required = requiresPreviewKey;
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function button(text, className, action) {
+  const element = node('button', text, 'button ' + className);
+  element.type = 'button';
+  element.dataset.action = '';
+  element.addEventListener('click', action);
+  return element;
+}
+
+function icon(name) {
+  const element = node('span', '', 'icon icon-' + name);
+  element.setAttribute('aria-hidden', 'true');
+  return element;
+}
+
+function empty(title, description, mark) {
+  const element = node('div', '', 'empty');
+  if (mark) element.append(icon(mark));
+  element.append(node('strong', title), node('p', description));
+  return element;
+}
+
+function notice(message, kind) {
+  const element = account ? $('status') : $('auth-status');
+  element.dataset.kind = kind;
+  element.hidden = !message;
+  element.textContent = message;
+}
+
+async function api(path, method = 'GET', body) {
+  const headers = {};
+  if (requiresPreviewKey) headers['X-Preview-Key'] = key;
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const response = await fetch('/api/' + path, {
+    method, headers, cache: 'no-store', credentials: 'omit',
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  if (response.ok) return response.json();
+
+  const detail = await response.json().catch(() => null);
+  let message = 'Não foi possível concluir a operação. Tente novamente.';
+  if (response.status === 401) message = account ? 'A sessão expirou. Entre novamente.' : 'Confira o e-mail e a senha e tente novamente.';
+  else if (response.status === 403) message = requiresPreviewKey && !account ? 'Confira a chave de acesso da prévia.' : 'Você não tem acesso a esta opção.';
+  else if (typeof detail?.message === 'string' && detail.message.length <= 250) message = detail.message;
+  throw new Error(message);
+}
+
+function syncActions() {
+  $('auth-form').setAttribute('aria-busy', String(busy && !account));
+  $('submit').disabled = busy;
+  $('submit').textContent = busy && !account ? (registering ? 'Criando conta…' : 'Entrando…') : (registering ? 'Criar conta' : 'Entrar');
+  $('switch').disabled = busy;
+  $('password-toggle').disabled = busy;
+  $('create').disabled = busy || !$('ddd').options.length;
+  $('ddd').disabled = busy || !$('ddd').options.length;
+  $('simulate').disabled = busy || !selected;
+  $('billing-cancel').hidden = !billingActive;
+  $('billing-cancel').disabled = busy;
+  $('asaas-diagnose').disabled = busy;
+  $('prev').disabled = busy || adminPage === 1;
+  $('next').disabled = busy || !adminHasNext;
+  $('logout').disabled = busy;
+  for (const control of [...sectionButtons, ...adminButtons, ...document.querySelectorAll('[data-action], .line')]) {
+    control.disabled = busy || (control.hasAttribute('data-subscribe') && billingActive);
+  }
+}
+
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  notice('', '');
+  syncActions();
+  try {
+    await action();
+  } catch (error) {
+    notice(error instanceof TypeError ? 'Confira sua conexão e tente novamente.' : error.message, 'error');
+  } finally {
+    busy = false;
+    syncActions();
+  }
+}
+
+function showPassword(visible) {
+  passwordInput.type = visible ? 'text' : 'password';
+  $('password-toggle').textContent = visible ? 'Ocultar' : 'Mostrar';
+  $('password-toggle').setAttribute('aria-label', visible ? 'Ocultar senha' : 'Mostrar senha');
+}
+
+function setAuthMode(register) {
+  registering = register;
+  $('org-wrap').hidden = !register;
+  nameInput.disabled = !register;
+  nameInput.required = register;
+  passwordInput.autocomplete = register ? 'new-password' : 'current-password';
+  $('password-help').hidden = !register;
+  $('auth-title').textContent = register ? 'Criar conta no Recall' : 'Entrar no Recall';
+  $('auth-description').textContent = register ? 'Crie sua conta de teste para conhecer o painel.' : 'Acesse seu painel de chips e SMS.';
+  $('switch-prompt').textContent = register ? 'Já tem conta?' : 'Ainda não tem conta?';
+  $('switch').textContent = register ? 'Entrar' : 'Criar conta de teste';
+  syncActions();
+}
+
+function showView(view, focus = false) {
+  for (const control of sectionButtons) {
+    const active = control.dataset.view === view;
+    $(control.getAttribute('aria-controls')).hidden = !active;
+    if (active) control.setAttribute('aria-current', 'page');
+    else control.removeAttribute('aria-current');
+  }
+  if (focus) {
+    $(view + '-title').focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }
+}
+
+function clearSession() {
+  key = '';
+  token = '';
+  account = null;
+  lines = [];
+  selected = '';
+  billingActive = false;
+  adminTab = 'organizations';
+  adminPage = 1;
+  adminHasNext = false;
+  keyInput.value = '';
+  passwordInput.value = '';
+  nameInput.value = '';
+  $('dashboard').hidden = true;
+  $('admin-open').hidden = true;
+  $('auth').hidden = false;
+  $('status').hidden = true;
+  $('status').textContent = '';
+  $('asaas-diagnostic-result').textContent = '';
+  for (const id of ['lines', 'messages', 'billing-summary', 'billing-plans', 'billing-invoices', 'metrics', 'admin-billing', 'admin-head', 'admin-rows']) {
+    $(id).replaceChildren();
+  }
+  setAuthMode(false);
+  showPassword(false);
+}
+
+$('password-toggle').addEventListener('click', () => {
+  showPassword(passwordInput.type === 'password');
+  passwordInput.focus();
+});
+
+$('switch').addEventListener('click', () => {
+  notice('', '');
+  setAuthMode(!registering);
+  (registering ? nameInput : $('email')).focus();
+});
+
+$('auth-form').addEventListener('submit', event => {
+  event.preventDefault();
+  void run(async () => {
+    if (requiresPreviewKey) key = keyInput.value;
+    const credentials = { email: $('email').value, password: passwordInput.value };
+    if (registering) credentials.organizationName = nameInput.value;
+    try {
+      const session = await api(registering ? 'auth/register' : 'auth/login', 'POST', credentials);
+      token = session.token;
+      const [profile, codes, chips] = await Promise.all([api('auth/me'), api('area-codes'), api('lines')]);
+      account = profile;
+      lines = chips;
+      $('ddd').replaceChildren(...codes.map(code => node('option', code)));
+      if (codes.includes('81')) $('ddd').value = '81';
+      $('account').textContent = profile.organizationName;
+      $('account-email').textContent = profile.email;
+      $('avatar').textContent = profile.organizationName.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+      $('admin-open').hidden = profile.platformRole !== 'ADMIN';
+      $('auth').hidden = true;
+      $('dashboard').hidden = false;
+      selected = lines[0]?.id || '';
+      renderLines();
+      showView('chips', true);
+      await loadMessages();
+    } catch (error) {
+      if (!account) {
+        key = '';
+        token = '';
+      }
+      throw error;
+    } finally {
+      keyInput.value = '';
+      passwordInput.value = '';
+      showPassword(false);
+    }
+  });
+});
+
+$('logout').addEventListener('click', () => void run(async () => {
+  try {
+    await api('auth/logout', 'POST');
+  } finally {
+    clearSession();
+    $('email').focus();
+  }
+}));
+
+function chipLabel(line) {
+  if (line.provider !== 'mock') return line.displayName;
+  return 'Chip ' + (lines.length - lines.findIndex(chip => chip.id === line.id));
+}
+
+function renderLines() {
+  $('count').textContent = lines.length + (lines.length === 1 ? ' chip' : ' chips');
+  if (!lines.length) {
+    $('lines').replaceChildren(empty('Seu primeiro chip', 'Escolha um DDD para adicionar um chip de teste.'));
+    return;
+  }
+  const fragment = lines.map(line => {
+    const control = node('button', '', 'line');
+    control.type = 'button';
+    control.dataset.line = line.id;
+    control.disabled = busy;
+    control.setAttribute('aria-pressed', String(line.id === selected));
+    const details = node('span');
+    details.append(node('strong', chipLabel(line)), node('small', 'DDD ' + line.areaCode));
+    control.append(icon('sim'), details);
+    return control;
+  });
+  $('lines').replaceChildren(...fragment);
+}
+
+async function loadMessages() {
+  const line = lines.find(chip => chip.id === selected);
+  $('selected').textContent = line ? chipLabel(line) + ' · DDD ' + line.areaCode : 'Selecione um chip';
+  if (!line) {
+    $('messages').replaceChildren(empty('Sua caixa de SMS começa aqui', 'Adicione um chip de teste para simular o recebimento de uma mensagem.', 'mail'));
+    return;
+  }
+
+  $('messages').setAttribute('aria-busy', 'true');
+  $('messages').replaceChildren(node('p', 'Carregando mensagens…', 'muted'));
+  try {
+    const messages = await api('lines/' + encodeURIComponent(line.id) + '/messages');
+    if (!messages.length) {
+      $('messages').replaceChildren(empty('Nenhum SMS nesta linha', 'Use Simular SMS para ver como uma mensagem aparece na caixa de entrada.', 'mail'));
+      return;
+    }
+    $('messages').replaceChildren(...messages.map(message => {
+      const item = node('article', '', 'message');
+      const heading = node('div', '', 'message-header');
+      const date = node('time', dateTime.format(new Date(message.receivedAt)));
+      date.dateTime = message.receivedAt;
+      heading.append(node('strong', message.sender), date);
+      item.append(heading, node('p', message.body));
+      return item;
+    }));
+  } catch (error) {
+    $('messages').replaceChildren(empty('Não foi possível carregar os SMS', 'Selecione a linha novamente para tentar carregar as mensagens.', 'mail'));
+    throw error;
+  } finally {
+    $('messages').removeAttribute('aria-busy');
+  }
+}
+
+$('lines').addEventListener('click', event => {
+  const control = event.target.closest('[data-line]');
+  if (!control) return;
+  void run(async () => {
+    selected = control.dataset.line;
+    renderLines();
+    try {
+      await loadMessages();
+    } finally {
+      const active = $('lines').querySelector('[aria-pressed="true"]');
+      active.disabled = false;
+      active.focus();
+    }
+  });
+});
+
+$('create').addEventListener('click', () => void run(async () => {
+  const line = await api('lines', 'POST', { areaCode: $('ddd').value });
+  lines.unshift(line);
+  selected = line.id;
+  renderLines();
+  await loadMessages();
+  notice('Chip de teste adicionado. Você já pode simular um SMS.', 'success');
+}));
+
+$('simulate').addEventListener('click', () => void run(async () => {
+  await api('lines/' + encodeURIComponent(selected) + '/demo-sms', 'POST');
+  await loadMessages();
+  notice('SMS simulado recebido.', 'success');
+}));
+
+function metric(label, value) {
+  const element = node('div', '', 'metric');
+  element.append(node('span', label), node('strong', String(value)));
+  return element;
+}
+
+function renderPlan(plan) {
+  const element = node('article', '', 'panel plan');
+  element.append(node('h3', plan.name), node('p', money(plan.monthlyCents) + '/mês', 'plan-price'), node('p', plan.description, 'muted'));
+  const selectPlan = button('Assinar em teste', 'primary', () => void run(async () => {
+    await api('billing/subscribe', 'POST', { planId: plan.id });
+    await loadBilling();
+    notice('Assinatura de teste criada. A cobrança está no histórico.', 'success');
+  }));
+  selectPlan.dataset.subscribe = '';
+  element.append(selectPlan);
+  return element;
+}
+
+function customPlan() {
+  const element = node('article', '', 'panel plan');
+  const link = node('a', 'Conversar no WhatsApp', 'button secondary');
+  link.href = contactPro;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  element.append(node('h3', 'Pro'), node('p', 'Personalizado', 'plan-price'), node('p', 'Converse com a gente sobre quantos chips você precisa.', 'muted'), link);
+  return element;
+}
+
+function renderInvoice(invoice, asaasEnabled) {
+  const element = node('article', '', 'invoice');
+  const path = 'billing/invoices/' + encodeURIComponent(invoice.id);
+  const heading = node('div', '', 'message-header');
+  const labels = { PENDING: ['Pendente', 'pending'], PAID_DEMO: ['Pago em teste', 'paid'], CANCELED: ['Cancelado', 'canceled'] };
+  const [label, stateClass] = labels[invoice.status] || [invoice.status, ''];
+  heading.append(node('strong', invoice.planName + ' · ' + money(invoice.amountCents)), node('span', label, 'pill ' + stateClass));
+  element.append(heading, node('small', 'Vencimento em ' + dateOnly.format(new Date(invoice.dueAt)), 'muted'));
+
+  if (invoice.asaasAttempted) {
+    element.append(node('p', 'Asaas Sandbox: ' + (invoice.asaasStatus || 'Em conciliação')));
+    element.append(node('small', 'Referência: recall-' + invoice.id, 'muted'));
+    if (!invoice.asaasPaymentId) element.append(node('p', 'Consulte o status para localizar a cobrança no Sandbox.', 'muted'));
+    const controls = node('div', '', 'controls');
+    if (invoice.asaasInvoiceUrl) {
+      const link = node('a', 'Abrir fatura Sandbox', 'button secondary');
+      link.href = invoice.asaasInvoiceUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      controls.append(link);
+    }
+    controls.append(button('Consultar status', 'secondary', () => void run(async () => {
+      await api(path + '/asaas-sync', 'POST');
+      await loadBilling();
+      notice('Status da cobrança atualizado.', 'success');
+    })));
+    element.append(controls);
+    return element;
+  }
+
+  if (invoice.status !== 'PENDING') return element;
+  const controls = node('div', '', 'controls');
+  controls.append(button('Simular pagamento', 'secondary', () => void run(async () => {
+    await api(path + '/demo-pay', 'POST');
+    await loadBilling();
+    notice('Pagamento de teste registrado.', 'success');
+  })));
+  if (asaasEnabled) {
+    const methods = node('select');
+    methods.setAttribute('aria-label', 'Forma de pagamento Sandbox');
+    for (const [id, title] of [['PIX', 'Pix'], ['BOLETO', 'Boleto'], ['UNDEFINED', 'Escolher na fatura']]) {
+      const option = node('option', title);
+      option.value = id;
+      methods.append(option);
+    }
+    const create = button('Gerar cobrança Sandbox', 'primary', () => void run(async () => {
+      try {
+        await api(path + '/asaas', 'POST', { method: methods.value });
+      } finally {
+        await loadBilling();
+      }
+    }));
+    controls.append(methods, create);
+  }
+  element.append(controls);
+  return element;
+}
+
+async function loadBilling() {
+  const [plans, overview] = await Promise.all([api('billing/plans'), api('billing/overview')]);
+  billingActive = overview.subscription?.status === 'ACTIVE';
+  $('billing-summary').replaceChildren(
+    metric('Assinatura', billingActive ? overview.subscription.plan.name : 'Sem assinatura'),
+    metric('Em aberto', money(overview.pendingCents)),
+    metric('Pago em teste', money(overview.paidDemoCents)),
+  );
+  $('billing-plans').replaceChildren(...plans.map(renderPlan), customPlan());
+  const invoices = overview.invoices.map(invoice => renderInvoice(invoice, overview.asaasEnabled));
+  $('billing-invoices').replaceChildren(...(invoices.length ? invoices : [
+    node('div', 'As cobranças de teste aparecerão aqui depois que você selecionar um plano.', 'panel-body muted'),
+  ]));
+  $('asaas-status').textContent = overview.asaasEnabled ? 'Asaas Sandbox configurado para testes.' : 'Asaas Sandbox aguardando configuração no servidor.';
+}
+
+$('billing-cancel').addEventListener('click', () => void run(async () => {
+  if (!window.confirm('Cancelar a assinatura de teste e as cobranças pendentes?')) return;
+  await api('billing/cancel', 'POST');
+  await loadBilling();
+  notice('Assinatura de teste cancelada.', 'success');
+}));
+
+$('asaas-diagnose').addEventListener('click', () => void run(async () => {
+  $('asaas-diagnostic-result').textContent = '';
+  const result = await api('billing/asaas/diagnostics');
+  $('asaas-diagnostic-result').textContent = result.notificationsDisabled
+    ? 'Conexão confirmada. Notificações do cliente desativadas.'
+    : 'Conexão confirmada. Desative as notificações do cliente antes de gerar uma cobrança.';
+}));
+
+const adminColumns = {
+  organizations: ['Conta', 'Usuários', 'Chips'],
+  users: ['E-mail', 'Conta', 'Perfil'],
+  lines: ['Chip', 'Conta', 'DDD', 'SMS'],
+};
+
+function adminCells(row, tab) {
+  if (tab === 'organizations') return [row.name, row._count.users, row._count.lines];
+  if (tab === 'users') return [row.email, row.organization.name, row.platformRole === 'ADMIN' ? 'Administração' : 'Cliente'];
+  return [row.displayName, row.organization.name, row.areaCode, row._count.messages];
+}
+
+async function loadAdmin(tab = adminTab, page = adminPage) {
+  const [stats, rows, billing] = await Promise.all([
+    api('admin/overview'), api('admin/' + tab + '?page=' + page), api('billing/admin/summary'),
+  ]);
+  adminTab = tab;
+  adminPage = page;
+  adminHasNext = rows.length === 25 && page < 1000;
+  const total = status => billing.totals.find(item => item.status === status)?._sum.amountCents || 0;
+  $('metrics').replaceChildren(...[
+    ['Contas', stats.organizations], ['Usuários', stats.users], ['Chips', stats.lines],
+    ['SMS', stats.messages], ['Sessões ativas', stats.activeSessions],
+  ].map(([label, value]) => metric(label, value)));
+  $('admin-billing').replaceChildren(
+    metric('Assinaturas ativas', billing.activeSubscriptions),
+    metric('Cobranças em aberto', money(total('PENDING'))),
+    metric('Pagamentos de teste', money(total('PAID_DEMO'))),
+  );
+  $('admin-head').replaceChildren(...adminColumns[tab].map(title => {
+    const cell = node('th', title);
+    cell.scope = 'col';
+    return cell;
+  }));
+  const records = rows.map(row => {
+    const tr = node('tr');
+    tr.append(...adminCells(row, tab).map(value => node('td', String(value))));
+    return tr;
+  });
+  if (!records.length) {
+    const tr = node('tr');
+    const cell = node('td', 'Nenhum cadastro nesta página.', 'muted');
+    cell.colSpan = adminColumns[tab].length;
+    tr.append(cell);
+    records.push(tr);
+  }
+  $('admin-rows').replaceChildren(...records);
+  $('page').textContent = 'Página ' + page;
+  for (const control of adminButtons) control.setAttribute('aria-pressed', String(control.dataset.section === tab));
+}
+
+for (const control of sectionButtons) {
+  control.addEventListener('click', () => void run(async () => {
+    const view = control.dataset.view;
+    if (view === 'billing') await loadBilling();
+    if (view === 'admin') {
+      if (account?.platformRole !== 'ADMIN') return;
+      await loadAdmin();
+    }
+    showView(view, true);
+  }));
+}
+for (const control of adminButtons) control.addEventListener('click', () => void run(() => loadAdmin(control.dataset.section, 1)));
+$('prev').addEventListener('click', () => void run(() => loadAdmin(adminTab, adminPage - 1)));
+$('next').addEventListener('click', () => void run(() => loadAdmin(adminTab, adminPage + 1)));
+
+$('dashboard-home').addEventListener('click', event => {
+  event.preventDefault();
+  if (!busy) showView('chips', true);
+});
+
+showPassword(false);
+syncActions();

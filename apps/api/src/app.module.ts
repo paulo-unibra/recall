@@ -9,9 +9,11 @@ import { AuthController } from './auth/auth.controller';
 import { AdminController } from './admin/admin.controller';
 
 import { BillingController } from './billing/billing.controller';
+import { AsaasWebhookController } from './billing/asaas-webhook.controller';
+import { AsaasWebhookWorker } from './billing/asaas-webhook.worker';
 
 @Module({
-  controllers: [RecallController, AuthController, AdminController, BillingController],
-  providers: [Database, MockProvider, AuthService],
+  controllers: [RecallController, AuthController, AdminController, BillingController, AsaasWebhookController],
+  providers: [Database, MockProvider, AuthService, AsaasWebhookWorker],
 })
 export class AppModule {}
