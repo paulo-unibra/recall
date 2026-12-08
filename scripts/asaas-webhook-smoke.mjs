@@ -51,6 +51,7 @@ async function runSmoke() {
       ...process.env,
       HOST: '127.0.0.2',
       PORT: port,
+      PREVIEW_KEY_REQUIRED: '1',
       PREVIEW_ACCESS_KEY: previewKey,
       ASAAS_SANDBOX_API_KEY: 'fake-asaas-smoke-key',
       ASAAS_SANDBOX_CUSTOMER_ID: customer,

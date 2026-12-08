@@ -52,7 +52,7 @@ async function bootstrap() {
   });
   if (requiresPreviewKey) {
     const key = process.env.PREVIEW_ACCESS_KEY || '';
-    if (key.length < 32) throw new Error('PREVIEW_ACCESS_KEY de pelo menos 32 caracteres é obrigatória para a prévia remota.');
+    if (key.length < 32) throw new Error('PREVIEW_KEY_REQUIRED=1 exige PREVIEW_ACCESS_KEY com pelo menos 32 caracteres.');
     const digest = (value: string) => createHash('sha256').update(value).digest();
     const expected = digest(key);
     app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {

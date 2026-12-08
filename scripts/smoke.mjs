@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 const base = process.env.SMOKE_API_URL || 'http://127.0.0.1:3333/api';
-const key = process.env.PREVIEW_ACCESS_KEY;
+const key = process.env.PREVIEW_KEY_REQUIRED === '1' ? process.env.PREVIEW_ACCESS_KEY : undefined;
+const publicHost = !['127.0.0.1', 'localhost', '::1', undefined].includes(process.env.HOST);
 async function request(path, method = 'GET', body, token, omitKey = false) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
@@ -13,9 +14,8 @@ assert.equal((await request('/health')).status, 200);
 const panel = await fetch(new URL('/app', base));
 assert.equal(panel.status, 200);
 const panelHtml = await panel.text();
-assert.match(panelHtml, /Chave privada da prévia/);
 assert.ok(panelHtml.includes('data-preview-key-required="' + Boolean(key) + '"'));
-assert.ok(panelHtml.includes('id="password" type="password" autocomplete="current-password" minlength="' + (key ? 12 : 6) + '"'));
+assert.ok(panelHtml.includes('id="password" type="password" autocomplete="current-password" minlength="' + (publicHost ? 12 : 6) + '"'));
 assert.match(panel.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
 const script = await fetch(new URL('/app/client.js',base));
 assert.equal(script.status,200);
@@ -25,9 +25,9 @@ if (!process.env.ASAAS_SANDBOX_WEBHOOK_TOKEN) {
   assert.equal((await request('/webhooks/asaas', 'POST', {}, undefined, true)).status, 503);
 }
 if (key) assert.equal((await request('/webhooks/asaas', 'GET', undefined, undefined, true)).status, 403);
-const rejectedPassword = { email: 'short-' + randomUUID() + '@example.test', organizationName: 'Demo', password: key ? 'demo42' : 'demo4' };
+const rejectedPassword = { email: 'short-' + randomUUID() + '@example.test', organizationName: 'Demo', password: publicHost ? 'demo42' : 'demo4' };
 assert.equal((await request('/auth/register', 'POST', rejectedPassword)).status, 400);
-const password = key ? 'demo-only-password-123' : 'demo42';
+const password = publicHost ? 'demo-only-password-123' : 'demo42';
 const accounts = ['a','b'].map(name => ({ email: name+'-'+randomUUID()+'@example.test', organizationName: 'Demo '+name, password }));
 const tokens = [];
 for (const account of accounts) {

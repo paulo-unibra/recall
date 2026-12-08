@@ -49,7 +49,9 @@ Use `revoke` para retirar o perfil. As sessões anteriores são revogadas. Em **
 A landing consulta `GET /api/catalog/plans`. Esse endpoint público retorna apenas os dados dos planos publicados. Se a API estiver indisponível, a landing apresenta um catálogo de demonstração identificado na página.
 
 ## Painel remoto de homologação
-Abra https://recall-api-preview.onrender.com/app. A interface e a API compartilham a mesma origem. O operador digita a PREVIEW_ACCESS_KEY configurada no Render, que permanece apenas na memória da página e é enviada como cabeçalho nas chamadas à API. Não compartilhe a chave com clientes, não a coloque no GitHub nem em URLs. Use somente contas e dados fictícios. O painel tem login, cadastro, linhas, SMS simulados e indicadores administrativos quando o perfil permite. A versão pública do GitHub Pages permanece fictícia.
+Abra https://recall-api-preview.onrender.com/app. A interface e a API usam o mesmo endereço. Qualquer pessoa pode criar uma conta de teste e entrar só com e-mail e senha, que precisa ter no mínimo 12 caracteres no servidor. A proteção vem do login, do isolamento por organização e do limite de tentativas. Use somente contas e dados fictícios.
+
+Para voltar a exigir uma chave de acesso (por exemplo, numa homologação fechada), defina `PREVIEW_KEY_REQUIRED=1` e `PREVIEW_ACCESS_KEY` (com pelo menos 32 caracteres). O painel passa a pedir a chave e a enviá-la no cabeçalho `X-Preview-Key`.
 
 ## Financeiro demonstrativo
 O catálogo de teste acompanha a oferta da landing. Pessoa física custa R$ 10,99 por mês para 1 chip, Empresas custa R$ 29,99 por mês para até 3 chips e Pro é personalizado por contato comercial. Os planos com preço fixo podem ser selecionados no painel para simular a assinatura e a cobrança inicial. A simulação não ativa chips nem renova a assinatura. Uma assinatura ativa por organização. O histórico preserva o valor e o nome de cada cobrança.

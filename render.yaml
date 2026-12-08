@@ -15,7 +15,5 @@ services:
         value: '1'
       - key: DATABASE_URL
         sync: false
-      - key: PREVIEW_ACCESS_KEY
-        generateValue: true
       - key: TRUST_PROXY
         value: '1'

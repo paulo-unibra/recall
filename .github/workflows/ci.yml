@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           export HOST=0.0.0.0
-          export PREVIEW_ACCESS_KEY=ci-test-only-not-a-real-secret-1234567890
+          # Customer-facing setup: no preview key gate (see PREVIEW_KEY_REQUIRED).
           node apps/api/dist/main.js > /tmp/recall-api.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/recall-api.log' EXIT
