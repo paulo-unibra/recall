@@ -162,13 +162,26 @@ button, select { font: inherit; }
 .no-script { padding: .75rem 1.25rem; color: var(--muted); }
 
 .product, .questions { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 2rem clamp(2rem, 6vw, 6rem); padding-block: clamp(3rem, 7vw, 6rem); }
-.product h2, .questions h2, .contact h2 { font-size: clamp(2rem, 3.8vw, 3.1rem); letter-spacing: -.035em; font-weight: 800; text-wrap: balance; }
+.product h2, .questions h2, .contact h2, .pricing h2 { font-size: clamp(2rem, 3.8vw, 3.1rem); letter-spacing: -.035em; font-weight: 800; text-wrap: balance; }
 .product-intro > p { max-width: 42ch; margin-top: 1rem; color: var(--muted); }
 .product-list { border-top: 1px solid var(--line); }
 .product-list div { padding-block: 1.05rem; border-bottom: 1px solid var(--line); }
 .product-list dt { font: 800 1.14rem/1.3 var(--font-display); }
 .product-list dd { margin-top: .3rem; color: var(--muted); }
-.questions { border-top: 1px solid var(--line); }
+.pricing { background: var(--paper); }
+.pricing-inner { padding-block: clamp(3rem, 6vw, 5.5rem); }
+.pricing-inner > p { margin-top: .7rem; max-width: 65ch; color: var(--muted); }
+.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 1rem; margin-top: 1.75rem; }
+.price-plan { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: .55rem; padding: clamp(1rem, 2.4vw, 1.6rem); border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+.price-plan-primary { border-color: #7898ed; }
+.price-plan h3 { font-size: 1.16rem; font-weight: 800; }
+.price-plan p:not(.price-plan-value) { color: var(--muted); }
+.price-plan p strong { color: var(--ink); }
+.price-plan .price-plan-value { font: 800 clamp(1.75rem, 3vw, 2.6rem)/1.15 var(--font-display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.price-plan .price-plan-custom { font-size: clamp(1.55rem, 2.4vw, 2.15rem); min-height: 2.9rem; }
+.price-plan-value span { color: var(--muted); font: 600 .85rem system-ui, sans-serif; letter-spacing: 0; white-space: nowrap; }
+.price-plan .button { margin-top: auto; }
+.price-plan p:last-of-type { margin-bottom: .45rem; }
 .questions-list { border-top: 1px solid var(--line); }
 .questions-list details { border-bottom: 1px solid var(--line); }
 .questions-list summary { position: relative; display: block; padding: 1.12rem 2rem 1.12rem 0; font-weight: 700; cursor: pointer; }
@@ -211,6 +224,7 @@ button, select { font: inherit; }
   .hero-inner { padding-block: 2.7rem 3rem; }
   .hero h1 { font-size: clamp(2.55rem, 10.5vw, 3.6rem); }
   .product, .questions { grid-template-columns: 1fr; gap: 1.4rem; }
+  .pricing-grid { grid-template-columns: 1fr; gap: .7rem; }
   .contact-inner { align-items: flex-start; flex-direction: column; }
   .site-footer { flex-wrap: wrap; padding-block: 1rem; }
   .site-footer .footer-link { width: 100%; margin-left: 0; }
