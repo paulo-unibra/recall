@@ -4,20 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101d39">
-  <meta name="description" content="Consulte os SMS do seu chip pelo navegador com o Recall. Plano Pessoa física por R$ 10,99 ao mês. Conheça a oferta e experimente a demonstração.">
+  <meta name="description" content="Consulte os SMS do seu chip pelo navegador com o Recall. Conheça os planos e experimente a contratação de teste.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:title" content="Recall — Os SMS do seu chip em um só painel">
-  <meta property="og:description" content="Seu chip e seus SMS em um só painel. Conheça o plano Pessoa física por R$ 10,99 ao mês.">
+  <meta property="og:description" content="Seu chip e seus SMS em um só painel. Conheça os planos do Recall.">
   <meta property="og:url" content="https://paulo-unibra.github.io/recall/">
-  <meta property="og:image" content="https://paulo-unibra.github.io/recall/assets/recall-share.png?v=checkout">
+  <meta property="og:image" content="https://paulo-unibra.github.io/recall/assets/recall-share.png?v=catalogo">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Apresentação do Recall com uma prévia do painel de linhas e SMS.">
   <link rel="canonical" href="https://paulo-unibra.github.io/recall/">
   <link rel="preload" href="assets/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/landing.css?v=checkout">
-  <script src="assets/landing.js?v=checkout" defer></script>
+  <link rel="stylesheet" href="assets/landing.css?v=catalogo">
+  <script src="assets/landing.js?v=catalogo" defer></script>
   <title>Recall — Os SMS do seu chip em um só painel</title>
 </head>
 <body>
@@ -39,7 +39,7 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <h1 id="hero-heading">Os SMS do seu chip <span>em um só painel.</span></h1>
-          <p>Por R$ 10,99 ao mês, o plano Pessoa física dará acesso ao painel do Recall para acompanhar um chip contratado e consultar seus SMS pelo navegador.</p>
+          <p>Acompanhe o chip contratado e consulte seus SMS pelo navegador. Escolha um plano para experimentar a plataforma Recall.</p>
           <div class="hero-actions">
             <a class="button button-primary" href="#planos">Escolher um plano</a>
             <a class="text-link" href="#demo">Testar demonstração <span class="arrow arrow-down" aria-hidden="true"></span></a>
@@ -118,26 +118,27 @@
       <div class="container pricing-inner">
         <h2 id="plans-heading">Planos do Recall</h2>
         <p>Escolha de acordo com a quantidade de chips que você quer acompanhar. As ofertas estão em homologação.</p>
+        <p id="catalog-status" role="status" hidden></p>
         <div class="pricing-grid">
-          <article class="price-plan price-plan-primary" data-chip-limit="1">
+          <article class="price-plan price-plan-primary" data-catalog-id="essential" data-chip-limit="1">
             <h3>Pessoa física</h3>
             <p class="price-plan-value">R$ 10,99 <span>/ mês</span></p>
             <p><strong class="price-plan-chips">1 chip</strong></p>
-            <p>Para consultar os SMS da sua linha no painel.</p>
+            <p class="price-plan-description">Para consultar os SMS da sua linha no painel.</p>
             <a class="button button-primary" href="?plano=pessoa-fisica#contratacao" data-checkout-plan="pessoa-fisica">Testar plano Pessoa física</a>
           </article>
-          <article class="price-plan" data-chip-limit="3">
+          <article class="price-plan" data-catalog-id="professional" data-chip-limit="3">
             <h3>Empresas</h3>
             <p class="price-plan-value">R$ 29,99 <span>/ mês</span></p>
             <p><strong class="price-plan-chips">Até 3 chips</strong></p>
-            <p>Para acompanhar as linhas e os SMS da sua empresa.</p>
+            <p class="price-plan-description">Para acompanhar as linhas e os SMS da sua empresa.</p>
             <a class="button header-contact" href="?plano=empresas#contratacao" data-checkout-plan="empresas">Testar plano Empresas</a>
           </article>
-          <article class="price-plan">
+          <article class="price-plan" data-catalog-id="pro">
             <h3>Pro</h3>
             <p class="price-plan-value price-plan-custom">Personalizado</p>
-            <p><strong>Quantidade de chips sob consulta</strong></p>
-            <p>Conte o que você precisa para receber uma proposta.</p>
+            <p><strong class="price-plan-chips">Quantidade de chips sob consulta</strong></p>
+            <p class="price-plan-description">Conte o que você precisa para receber uma proposta.</p>
             <a class="button header-contact" href="https://wa.me/5581996298356?text=Ol%C3%A1%21%20Tenho%20interesse%20no%20plano%20Pro%20do%20Recall.">Conversar sobre o Pro</a>
           </article>
         </div>
