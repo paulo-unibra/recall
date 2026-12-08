@@ -19,6 +19,6 @@ npm exec -w @recall/api -- prisma migrate status
 npm run db:migrate -w @recall/api
 ```
 
-Não faça baseline de migrations ainda não executadas. A inicialização do banco local continua seguindo o README. Antes de configurar o Render, confirme o baseline remoto: o comando de inicialização atual executa migrate deploy. O GitHub Pages continua exibindo somente dados fictícios e não usa o banco.
+Não faça baseline de migrations ainda não executadas. A inicialização do banco local continua seguindo o README. O Blueprint Render agora executa db:prepare, que compara o modelo v0.4 com o schema remoto antes de registrar as migrations existentes. Se houver divergência, o deploy para sem reset. O procedimento manual acima é uma alternativa para operadores autorizados; não o execute às cegas. O GitHub Pages continua exibindo somente dados fictícios e não usa o banco.
 
 O acesso do NestJS, o provisionamento de uma credencial dedicada, o teste HTTP remoto e a hospedagem do back-end ainda não foram realizados.

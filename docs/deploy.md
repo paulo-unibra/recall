@@ -1,9 +1,9 @@
 # Deploy privado da API (ambiente de teste)
 O GitHub Pages continua independente. A API remota é uma prévia privada, exclusivamente para dados fictícios. Não é uma versão de produção.
 
-1. Crie um PostgreSQL exclusivo e vazio em um serviço externo, por exemplo Neon, conforme limites do plano.
+1. Use o projeto Recall já criado no Supabase; veja [supabase.md](supabase.md). A conexão deve usar o schema privado recall, TLS e o session pooler. O Blueprint está configurado especificamente para a base preexistente.
 2. No Render, importe o repositório como Blueprint usando render.yaml. Escolha o plano free e confira as condições antes de confirmar. Informe DATABASE_URL apenas no painel de variáveis secretas (com TLS conforme o provedor).
-3. O Render gera PREVIEW_ACCESS_KEY e disponibiliza o serviço em um subdomínio. O deploy aplica a migração inicial e inicia a API.
+3. O Render gera PREVIEW_ACCESS_KEY e disponibiliza o serviço em um subdomínio. O deploy verifica a base existente, registra as migrations já aplicadas se o modelo corresponder, aplica migrations pendentes e inicia a API. Nenhuma rotina de reset é executada.
 4. /api/health é público e consulta o banco. Os demais endpoints exigem o cabeçalho X-Preview-Key e, quando aplicável, autenticação Bearer.
 5. Não coloque a chave na página estática, no JavaScript público nem no GitHub. Use um cliente privado ou proxy servidor. A interface pública continua demonstrativa.
 

@@ -4,13 +4,15 @@ services:
     runtime: node
     plan: free
     buildCommand: npm install --include=dev && npm run db:generate -w @recall/api && npm run build -w @recall/api
-    startCommand: npm run db:migrate -w @recall/api && npm run start -w @recall/api
+    startCommand: npm run db:prepare -w @recall/api && npm run start -w @recall/api
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: 22
       - key: HOST
         value: 0.0.0.0
+      - key: RECALL_BASELINE_EXISTING
+        value: '1'
       - key: DATABASE_URL
         sync: false
       - key: PREVIEW_ACCESS_KEY
