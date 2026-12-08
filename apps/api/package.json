@@ -6,7 +6,7 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "test": "tsx --test src/telephony/mock-provider.test.ts",
+    "test": "tsx --test src/telephony/mock-provider.test.ts src/auth/crypto.test.ts src/recall.controller.test.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push"
   },

@@ -1,14 +1,53 @@
 'use client';
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 
 type Line = { id: string; displayName: string; areaCode: string };
 type Sms = { id: string; sender: string; body: string; receivedAt: string };
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch('/backend/' + path, { ...init, cache: 'no-store', headers: { 'Content-Type': 'application/json' } });
+async function request<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
+  const res = await fetch('/backend/' + path, { ...init, cache: 'no-store', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
   if (!res.ok) throw new Error('Não foi possível completar a operação. Verifique se a API está ativa.');
   return res.json() as Promise<T>;
 }
+type Session = { token: string; expiresAt: string };
+type Account = { email: string; organizationName: string };
 export default function Home() {
+  const [token, setToken] = useState('');
+  const [account, setAccount] = useState<Account | null>(null);
+  const [register, setRegister] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      const session = await request<Session>('auth/' + (register ? 'register' : 'login'), { method: 'POST', body: JSON.stringify({ email, password, organizationName }) });
+      const profile = await request<Account>('auth/me', undefined, session.token);
+      setToken(session.token); setAccount(profile); setPassword('');
+    } catch { setError('Não foi possível acessar a conta. Confira os dados e a conexão com a API.'); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    setBusy(true);
+    try { await request('auth/logout', { method: 'POST' }, token); }
+    catch { setError('Sessão local encerrada; a revogação remota não foi confirmada.'); }
+    finally { setToken(''); setAccount(null); setPassword(''); setBusy(false); }
+  }
+  if (token && account) return <Dashboard token={token} account={account} logout={logout} />;
+  return <main><header><strong className="brand">recall<span>.</span></strong><span className="tag">Ambiente local de teste</span></header>
+    <section className="hero"><h1>{register ? 'Crie uma conta de teste' : 'Acesse sua conta'}</h1><p>Use somente informações fictícias neste ambiente de desenvolvimento.</p></section>
+    <article style={{maxWidth:480}}><form onSubmit={submit}>
+      {register && <><label htmlFor="organization">Organização</label><input id="organization" value={organizationName} onChange={e=>setOrganizationName(e.target.value)} minLength={2} maxLength={100} required /></>}
+      <label htmlFor="email">E-mail</label><input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} maxLength={254} autoComplete="username" required />
+      <label htmlFor="password">Senha (mínimo de 12 caracteres)</label><input id="password" type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={12} maxLength={128} autoComplete={register?'new-password':'current-password'} required />
+      {error && <p role="alert" className="error">{error}</p>}
+      <p><button type="submit" disabled={busy}>{register ? 'Criar conta' : 'Entrar'}</button></p>
+      <button type="button" disabled={busy} onClick={()=>{setRegister(v=>!v);setError('');}}>{register ? 'Já tenho conta' : 'Criar conta de teste'}</button>
+    </form></article></main>;
+}
+function Dashboard({ token, account, logout }: { token:string; account:Account; logout:()=>Promise<void> }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [codes, setCodes] = useState<string[]>([]);
   const [ddd, setDdd] = useState('81');
@@ -17,22 +56,22 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    Promise.all([request<Line[]>('lines'), request<string[]>('area-codes')])
+    Promise.all([request<Line[]>('lines', undefined, token), request<string[]>('area-codes', undefined, token)])
       .then(([list, available]) => { setLines(list); setCodes(available); setSelected(list[0]?.id || ''); })
       .catch(e => setError(e.message));
-  }, []);
+  }, [token]);
   useEffect(() => {
     let active = true;
     setMessages([]);
-    if (selected) request<Sms[]>('lines/' + selected + '/messages')
+    if (selected) request<Sms[]>('lines/' + selected + '/messages', undefined, token)
       .then(list => { if (active) setMessages(list); })
       .catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [selected]);
+  }, [selected, token]);
   async function provision() {
     setBusy(true); setError('');
     try {
-      const line = await request<Line>('lines', { method: 'POST', body: JSON.stringify({ areaCode: ddd }) });
+      const line = await request<Line>('lines', { method: 'POST', body: JSON.stringify({ areaCode: ddd }) }, token);
       setLines(old => [line, ...old]); setSelected(line.id);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -40,14 +79,14 @@ export default function Home() {
   async function simulate() {
     setBusy(true); setError('');
     try {
-      await request<Sms>('lines/' + selected + '/demo-sms', { method: 'POST' });
-      setMessages(await request<Sms[]>('lines/' + selected + '/messages'));
+      await request<Sms>('lines/' + selected + '/demo-sms', { method: 'POST' }, token);
+      setMessages(await request<Sms[]>('lines/' + selected + '/messages', undefined, token));
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
   const line = lines.find(item => item.id === selected);
   return <main>
-    <header><strong className="brand">recall<span>.</span></strong><span className="tag">Ambiente de demonstração</span></header>
+    <header><strong className="brand">recall<span>.</span></strong><span className="tag">{account.organizationName} · Demo</span><button type="button" onClick={logout}>Sair</button></header>
     <section className="hero"><p className="eyebrow">TELEFONIA DIGITAL</p><h1>Seus números, em um só lugar.</h1><p>Gerencie linhas virtuais e consulte mensagens. Este ambiente utiliza somente dados fictícios.</p></section>
     {error && <p role="alert" className="error">{error}</p>}
     <section className="columns">

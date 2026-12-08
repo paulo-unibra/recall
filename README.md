@@ -17,11 +17,17 @@ npm run dev:api
 
 Em outro terminal: `npm run dev:web`. Abra http://localhost:3000. API: http://127.0.0.1:3333/api/health. Para testar: `npm test`. Para compilar: `npm run build`.
 
-O Prisma utiliza DATABASE_URL definida na raiz (carregada pelos scripts via dotenv-cli). O front-end chama um proxy Next local; API e PostgreSQL escutam apenas no loopback. Não exponha este protótipo na internet: ainda não possui autenticação, isolamento de clientes ou autorização. Use exclusivamente dados fictícios. O armazenamento é persistente no Postgres local.
+O Prisma utiliza DATABASE_URL definida na raiz (carregada pelos scripts via dotenv-cli). O front-end chama um proxy Next local; API e PostgreSQL escutam apenas no loopback. Não exponha este protótipo na internet: a autenticação e o isolamento inicial ainda precisam de testes de integração, revisão de segurança, limitação de tentativas, verificação de e-mail e recuperação de conta. Use exclusivamente dados fictícios. O armazenamento é persistente no Postgres local.
 
 ## Roadmap
-- Autenticação e organizações com isolamento de dados.
+- Autenticação e organizações: base implementada; testes de integração e endurecimento pendentes.
 - Fornecedor real: contrato, KYC e integração homologada.
 - SMS inbound: assinatura de webhook, deduplicação, criptografia e retenção.
 - Assinaturas, pagamentos e provisionamento assíncrono.
 - Telefonia SIP/WebRTC após confirmar suporte a voz no mesmo número.
+
+## Contas e atualização do banco
+A API local usa sessões opacas de oito horas armazenadas como hash, senha com scrypt e organização própria por cadastro. O token fica em memória no front-end e é revogado no logout. Não use dados reais nem exponha a API.
+A mudança de schema exige atribuir as linhas antigas a uma organização. Para um banco novo, siga os comandos acima. Se já existirem linhas fictícias, faça backup e migre manualmente; não aceite perda de dados automaticamente.
+## Hospedagem
+GitHub Pages publica `docs/index.html` a partir da pasta `/docs`. A demonstração não acessa a API e não coleta dados reais. O HTML em `demo/` destina-se a uma prévia equivalente em hospedagem estática.
