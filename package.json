@@ -1,0 +1,22 @@
+{
+  "name": "recall",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "dotenv -e .env -- npm run dev -w @recall/api",
+    "dev:web": "npm run dev -w @recall/web",
+    "db:generate": "dotenv -e .env -- npm run db:generate -w @recall/api",
+    "db:push": "dotenv -e .env -- npm run db:push -w @recall/api",
+    "build": "npm run db:generate -w @recall/api && npm run build -w @recall/api && npm run build -w @recall/web",
+    "test": "npm run test -w @recall/api"
+  },
+  "devDependencies": {
+    "dotenv-cli": "^8.0.0"
+  }
+}

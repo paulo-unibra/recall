@@ -1,0 +1,25 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+model PhoneLine {
+  id          String   @id @default(uuid())
+  displayName String   @unique
+  areaCode    String
+  provider    String
+  providerRef String   @unique
+  createdAt   DateTime @default(now())
+  messages    Sms[]
+}
+model Sms {
+  id         String    @id @default(uuid())
+  lineId     String
+  line       PhoneLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  sender     String
+  body       String
+  receivedAt DateTime  @default(now())
+  @@index([lineId, receivedAt])
+}
