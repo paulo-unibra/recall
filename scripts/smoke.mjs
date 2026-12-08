@@ -27,6 +27,8 @@ for (const account of accounts) {
   tokens.push(registered.data.token);
 }
 const [a,b] = tokens;
+assert.equal((await request('/billing/asaas/diagnostics')).status,401);
+if(!process.env.ASAAS_SANDBOX_API_KEY) assert.equal((await request('/billing/asaas/diagnostics','GET',undefined,a)).status,503);
 for (const path of ['/admin/overview','/admin/organizations','/admin/users','/admin/lines']) {
   assert.equal((await request(path, 'GET', undefined, a)).status, 403);
   assert.equal((await request(path)).status, 401);

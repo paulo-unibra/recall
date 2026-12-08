@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Controller, ForbiddenException, Get, Headers, Inject, NotFoundException, Param, Post, Body, ServiceUnavailableException } from '@nestjs/common';
-import { createPayment, findPayment, readPayment, safeInvoiceUrl, sandboxConfig, validatePayment, Method, SandboxPayment } from './asaas';
+import { diagnoseSandbox, createPayment, findPayment, readPayment, safeInvoiceUrl, sandboxConfig, validatePayment, Method, SandboxPayment } from './asaas';
 import { Prisma, Invoice } from '@prisma/client';
 import { Database } from '../database';
 import { AuthService } from '../auth/auth.service';
@@ -7,6 +7,11 @@ import { AuthService } from '../auth/auth.service';
 @Controller('billing')
 export class BillingController {
   constructor(@Inject(Database) private readonly db: Database, @Inject(AuthService) private readonly auth: AuthService) {}
+  @Get('asaas/diagnostics')
+  async diagnostics(@Headers('authorization') header?:string) {
+    await this.auth.authenticate(header);
+    return diagnoseSandbox();
+  }
   @Get('plans')
   async plans(@Headers('authorization') header?: string) {
     await this.auth.authenticate(header);
@@ -69,6 +74,9 @@ export class BillingController {
     if(!config)throw new ServiceUnavailableException('Configure o Sandbox no servidor.');
     const method=body?.method;
     if(method!=='PIX'&&method!=='BOLETO'&&method!=='UNDEFINED')throw new BadRequestException('Forma de pagamento inválida.');
+    // Preflight read-only: do not reserve a new invoice if credentials or test customer are invalid.
+    const preflight=await diagnoseSandbox();
+    if(!preflight.notificationsDisabled)throw new ConflictException('Desative as notificações do cliente fictício no Asaas antes de criar cobranças.');
     const invoice=await this.serial(async tx=>{
       const current=await tx.invoice.findFirst({where:{id,organizationId}});
       if(!current)throw new NotFoundException('Cobrança não encontrada.');
@@ -78,7 +86,16 @@ export class BillingController {
     });
     const reference='recall-'+id;
     // Reserve before the external call. Never repeat a POST automatically after an ambiguous failure.
-    const existing=await findPayment(reference,config.customer);
+    let existing: SandboxPayment|null;
+    try { existing=await findPayment(reference,config.customer); }
+    catch(error) {
+      // No POST was sent by this invocation; permit another lookup for a new reservation.
+      // A conflict (multiple matches) remains locked for manual reconciliation.
+      if(error instanceof Error && 'getStatus' in error && (error as {getStatus:()=>number}).getStatus()===502) {
+        await this.db.invoice.updateMany({where:{id,organizationId,asaasStatus:'CREATING',asaasPaymentId:null},data:{asaasAttempted:false,asaasStatus:null,asaasMethod:null,asaasCustomerId:null}});
+      }
+      throw error;
+    }
     const payment=existing||await createPayment(config.customer,reference,method as Method,invoice.amountCents,invoice.dueAt);
     return this.saveSandbox(invoice,payment);
   }

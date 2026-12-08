@@ -1,24 +1,51 @@
-import { BadGatewayException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, ConflictException, ServiceUnavailableException, Logger } from '@nestjs/common';
 export type SandboxPayment = {id: string; customer: string; externalReference: string; value: number; status: string; billingType: string; invoiceUrl?: string; deleted?: boolean};
 export type Method = 'PIX'|'BOLETO'|'UNDEFINED';
 export function sandboxConfig() {
   const key = process.env.ASAAS_SANDBOX_API_KEY?.trim();
   const customer = process.env.ASAAS_SANDBOX_CUSTOMER_ID?.trim();
-  return key && customer && /^cus_[A-Za-z0-9]+$/.test(customer) ? {key, customer} : null;
+  return key && customer && /^cus_[A-Za-z0-9_-]{1,100}$/.test(customer) ? {key, customer} : null;
+}
+const log = new Logger('AsaasSandbox');
+export function providerMessage(status: number): string {
+  const hints: Record<number,string> = {
+    400: 'O Asaas rejeitou os parâmetros. Confira cliente, vencimento e forma de pagamento.',
+    401: 'Autenticação rejeitada. Confira a chave de API do Sandbox.',
+    403: 'Acesso negado pelo Asaas. Confira permissões e restrições de IP.',
+    404: 'Recurso não encontrado no Sandbox. Confira o identificador configurado.',
+    429: 'Limite de requisições do Asaas atingido. Tente consultar mais tarde.'
+  };
+  return 'Asaas Sandbox HTTP '+status+': '+(hints[status]||'Serviço indisponível ou resposta inconclusiva.');
 }
 async function request<T>(path: string, body?: object): Promise<T> {
   const config = sandboxConfig();
   if (!config) throw new ServiceUnavailableException('Configure o Sandbox no servidor.');
-  // This origin is intentionally fixed; never send a secret to a URL supplied by a client.
+  // Only log operation category and HTTP status, never credentials, IDs, URLs or provider bodies.
+  const operation = path.startsWith('customers/') ? 'customer-check' : body ? 'create-payment' : 'lookup-payment';
+  let response: Response;
   try {
-    const response = await fetch('https://api-sandbox.asaas.com/v3/'+path, {
-      method: body ? 'POST':'GET', redirect: 'error', signal: AbortSignal.timeout(15000),
-      headers: { access_token: config.key, 'User-Agent': 'Recall-Sandbox/0.7', 'Content-Type':'application/json', Accept:'application/json' },
+    response = await fetch('https://api-sandbox.asaas.com/v3/'+path, {
+      method: body ? 'POST':'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
+      headers: { access_token: config.key, 'User-Agent': 'Recall-Sandbox/0.8', 'Content-Type':'application/json', Accept:'application/json' },
       ...(body ? {body:JSON.stringify(body)}:{})
     });
-    if (!response.ok) throw new Error('provider error');
-    return await response.json() as T;
-  } catch { throw new BadGatewayException('Asaas Sandbox indisponível ou resposta inconclusiva. Consulte o status antes de repetir.'); }
+  } catch {
+    log.warn(operation+' network_error');
+    throw new BadGatewayException('Asaas Sandbox: falha de rede ou timeout. Consulte o status antes de repetir.');
+  }
+  if (!response.ok) {
+    log.warn(operation+' HTTP '+response.status);
+    throw new BadGatewayException(providerMessage(response.status));
+  }
+  try { return await response.json() as T; }
+  catch { log.warn(operation+' invalid_json'); throw new BadGatewayException('Asaas Sandbox: resposta inválida. Consulte o status antes de repetir.'); }
+}
+export async function diagnoseSandbox() {
+  const config=sandboxConfig();
+  if(!config)throw new ServiceUnavailableException('Confira ASAAS_SANDBOX_API_KEY e ASAAS_SANDBOX_CUSTOMER_ID no Render.');
+  const customer=await request<{id?:string;notificationDisabled?:boolean}>('customers/'+encodeURIComponent(config.customer));
+  if(customer.id!==config.customer)throw new BadGatewayException('Asaas Sandbox: resposta de cliente divergente.');
+  return {connected:true,notificationsDisabled:customer.notificationDisabled===true};
 }
 export async function findPayment(reference: string, customer: string) {
   const query = new URLSearchParams({externalReference:reference, customer, limit:'2'});
@@ -35,5 +62,5 @@ export function safeInvoiceUrl(raw: unknown): string|null {
   try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['sandbox.asaas.com','sandbox.asaas.com.br'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 export function validatePayment(p:SandboxPayment, invoice:{id:string;amountCents:number;asaasPaymentId:string|null;asaasCustomerId:string|null}) {
-  if(typeof p?.id!=='string'||!/^pay_[A-Za-z0-9]+$/.test(p.id)||p.externalReference!=='recall-'+invoice.id||p.customer!==invoice.asaasCustomerId||!Number.isFinite(p.value)||Math.round(p.value*100)!==invoice.amountCents||(invoice.asaasPaymentId&&invoice.asaasPaymentId!==p.id)||typeof p.status!=='string')throw new ConflictException('Cobrança divergente: conciliação manual necessária.');
+  if(typeof p?.id!=='string'||!/^pay_[A-Za-z0-9_-]{1,100}$/.test(p.id)||p.externalReference!=='recall-'+invoice.id||p.customer!==invoice.asaasCustomerId||!Number.isFinite(p.value)||Math.round(p.value*100)!==invoice.amountCents||(invoice.asaasPaymentId&&invoice.asaasPaymentId!==p.id)||typeof p.status!=='string')throw new ConflictException('Cobrança divergente: conciliação manual necessária.');
 }

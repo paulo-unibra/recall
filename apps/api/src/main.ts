@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { NestFactory } from '@nestjs/core';
+import { diagnoseSandbox, sandboxConfig } from './billing/asaas';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -45,5 +46,6 @@ async function bootstrap() {
     });
   }
   await app.listen(Number(process.env.PORT || 3333), host);
+  if(sandboxConfig()) void diagnoseSandbox().then(result=>console.info('Asaas Sandbox startup diagnostic: '+(result.notificationsDisabled?'connected_notifications_disabled':'connected_notifications_enabled'))).catch(()=>console.warn('Asaas Sandbox startup diagnostic: failed'));
 }
 bootstrap().catch(error => { console.error(error); process.exit(1); });
